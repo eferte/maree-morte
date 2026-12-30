@@ -1600,8 +1600,9 @@ pub fn update(mut g: Game, dt: f32) {
                 let nk = lv + 2u64
                 g.levelup = 9.0
                 g.lvl_title = "Niveau ${lv}"
+                g.hp = 20i64
                 sfx(mut g, 11u64)
-                g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort." }
+                g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." }
             }
             if g.wave % SCENE_LEN == 0u64 && g.opened < SCENES {
                 g.opened = g.opened + 1u64

@@ -95,7 +95,7 @@ Le sol est coloré par sommet selon la hauteur, la pente et un bruit continu : a
 
 ## Niveaux
 
-Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et toutes les armes frappent 20 % plus fort. Les armes n'ont plus d'amélioration individuelle.
+Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et toutes les armes frappent 20 % plus fort. Tu retrouves aussi tous tes points de vie. Les armes n'ont plus d'amélioration individuelle.
 
 | Niveau | Nouveauté | Effet |
 | --- | --- | --- |
