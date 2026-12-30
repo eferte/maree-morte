@@ -424,7 +424,15 @@ static bool shared_create_pipelines(UiWinShared *s) {
         .OffsetInDescriptorsFromTableStart = 0u,
     };
 
-    D3D12_ROOT_PARAMETER params[6];
+    D3D12_DESCRIPTOR_RANGE range_tree = {
+        .RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+        .NumDescriptors = 1u,
+        .BaseShaderRegister = 9u,
+        .RegisterSpace = 0u,
+        .OffsetInDescriptorsFromTableStart = 0u,
+    };
+
+    D3D12_ROOT_PARAMETER params[7];
     memset(params, 0, sizeof(params));
     // [0] Root constants b1: base_instance, clip_count, image_flags, draw_pad (ClearType params).
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
@@ -458,6 +466,11 @@ static bool shared_create_pipelines(UiWinShared *s) {
     params[5].DescriptorTable.pDescriptorRanges = &range_atlas_ct;
     params[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
+    params[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    params[6].DescriptorTable.NumDescriptorRanges = 1u;
+    params[6].DescriptorTable.pDescriptorRanges = &range_tree;
+    params[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
     // 2 static samplers baked into root signature -> 0 sampler descriptor heap.
     D3D12_STATIC_SAMPLER_DESC samps[2];
     memset(samps, 0, sizeof(samps));
@@ -476,7 +489,7 @@ static bool shared_create_pipelines(UiWinShared *s) {
     samps[1].ShaderRegister = 1u;
 
     D3D12_ROOT_SIGNATURE_DESC rsd = {
-        .NumParameters = 6u,
+        .NumParameters = 7u,
         .pParameters = params,
         .NumStaticSamplers = 2u,
         .pStaticSamplers = samps,
@@ -3009,8 +3022,17 @@ static uint8_t *bm_load_rgba(const wchar_t *path, uint32_t *w, uint32_t *h) {
     return px;
 }
 
+static struct { int tried; int ok; uint32_t slot[3]; } g_bmt = { 0, 0, { 0u, 0u, 0u } };
+static int bm_lods(UiGpu *g, uint8_t *px, uint32_t w, uint32_t h, uint32_t *slot);
+
 static void bm_sync(UiGpu *g) {
     g_bm_size = ((uint32_t)g->width_pt << 16) | ((uint32_t)g->height_pt & 0xFFFFu);
+    if (g_bm.want >= 0 && !g_bmt.tried) {
+        g_bmt.tried = 1;
+        uint32_t tw = 0u, th = 0u;
+        uint8_t *tp = bm_load_rgba(g_bm.up ? L"../assets/arbres.png" : L"assets/arbres.png", &tw, &th);
+        if (tp) g_bmt.ok = bm_lods(g, tp, tw, th, g_bmt.slot);
+    }
     if (g_bm.want < 0 || g_bm.want == g_bm.have) return;
     g_bm.have = g_bm.want;
     g_bm.ok = 0;
@@ -3019,11 +3041,15 @@ static void bm_sync(UiGpu *g) {
     uint32_t w = 0u, h = 0u;
     uint8_t *px = bm_load_rgba(path, &w, &h);
     if (!px) return;
+    g_bm.ok = bm_lods(g, px, w, h, g_bm.slot);
+}
+
+static int bm_lods(UiGpu *g, uint8_t *px, uint32_t w, uint32_t h, uint32_t *slot) {
     int ok = 1;
     for (uint32_t l = 0u; l < 3u; l++) {
-        uint32_t s = ui_gpu_upload_image(g, g_bm.slot[l], px, (uint64_t)w * h * 4u, w, h);
+        uint32_t s = ui_gpu_upload_image(g, slot[l], px, (uint64_t)w * h * 4u, w, h);
         if (s == 0u) { ok = 0; break; }
-        g_bm.slot[l] = s;
+        slot[l] = s;
         if (l == 2u || w < 2u || h < 2u) break;
         uint32_t nw = w / 2u, nh = h / 2u;
         for (uint32_t y = 0u; y < nh; y++) {
@@ -3038,7 +3064,7 @@ static void bm_sync(UiGpu *g) {
         h = nh;
     }
     free(px);
-    g_bm.ok = ok;
+    return ok;
 }
 
 // -----------------------------------------------------------------------------
@@ -3284,6 +3310,11 @@ static void bm_bind(UiGpu *g, ID3D12GraphicsCommandList *cmd) {
         ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 4u, srv_gpu(g, g->images[s - 1u].srv_slot));
         g->drawn_img_mask[(s - 1u) >> 6] |= 1uLL << ((s - 1u) & 63u);
     }
+    uint32_t t = g_bmt.ok ? g_bmt.slot[g_bm.lod] : 0u;
+    if (t >= 1u && t <= MAX_IMAGES && g->images[t - 1u].tex) {
+        ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 6u, srv_gpu(g, g->images[t - 1u].srv_slot));
+        g->drawn_img_mask[(t - 1u) >> 6] |= 1uLL << ((t - 1u) & 63u);
+    }
 }
 
 static void draw_layer(
@@ -3369,6 +3400,7 @@ static void encode_scene_pass(
     ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 2u, srv_gpu(g, f->ri * SRV_RING_STRIDE));
     ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 3u, srv_gpu(g, SRV_SLOT_ATLAS));
     ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 4u, srv_gpu(g, SRV_SLOT_DUMMY));
+    ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 6u, srv_gpu(g, SRV_SLOT_DUMMY));
     ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
         cmd, 5u, srv_gpu(g, g->atlas_ct_tex ? SRV_SLOT_ATLAS_CT : SRV_SLOT_DUMMY)
     );

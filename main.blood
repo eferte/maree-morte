@@ -518,6 +518,7 @@ pub fn main() -> u8 {
         for s in 1..SCENES { g.maps.push(read_at(root, "carte${s}.bin")) }
         for sc in 0..SCENES { g.solok.push(read_at(root, "sol${sc}.jpg").len() > 0u64) }
         g.soltex = g.solok[0u64]
+        g.treeok = read_at(root, "arbres.png").len() > 0u64
         let mb = g.maps[0u64].clone()
         g.loaded = load_map(mut g, mb)
     }

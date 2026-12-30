@@ -89,6 +89,7 @@ StructuredBuffer<ImageInst>  images  : register(t5);
 Texture2D<float>             atlas     : register(t6);
 Texture2D<float4>            image_tex : register(t7);
 Texture2D<float4>            atlas_ct  : register(t8);
+Texture2D<float4>            tree_tex  : register(t9);
 
 SamplerState atlas_samp : register(s0);
 SamplerState image_samp : register(s1);
@@ -675,6 +676,12 @@ TriVOut tri_vs(uint vid : SV_VertexID, uint inst_id : SV_InstanceID) {
 
 float4 tri_fs(TriVOut inp) : SV_Target0 {
     float2 fwuv = fwidth(inp.col.xy);
+    if (inp.fast == 4u && inp.tint.a > 14.5) {
+        float4 tc = tree_tex.Sample(image_samp, inp.col.xy);
+        float ta = saturate((tc.a - 0.3) / 0.4);
+        if (ta <= 0.02) { discard; }
+        return float4(ign_dither_srgb(inp.pos.xy, float4(tc.rgb * inp.tint.rgb * ta, ta)), ta);
+    }
     if (inp.fast == 4u) {
         float3 mc = bm_mat(inp.col.xy, fwuv, inp.tint.rgb, (uint)(inp.tint.a + 0.5));
         return float4(ign_dither_srgb(inp.pos.xy, float4(mc, 1.0)), 1.0);

@@ -129,6 +129,7 @@ pub struct Game {
     parts: Vec<Part> = []
     rings: Vec<Ring> = []
     core: Vec<f32> = []
+    treeok: bool = false
     cox: f32 = 16.0
     coy: f32 = 16.0
     queue: Vec<u64> = []
