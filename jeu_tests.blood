@@ -68,17 +68,9 @@ test "tours" {
         assert try_build(mut g, 0u64, c)
         assert g.coins == 240u64
         assert !try_build(mut g, 0u64, c)
-        upgrade(mut g, 0u64)
-        assert g.towers[0u64].lvl == 2u64
-        assert g.coins == 198u64
-        upgrade(mut g, 0u64)
-        assert g.towers[0u64].lvl == 3u64
-        assert g.coins == 114u64
-        upgrade(mut g, 0u64)
-        assert g.coins == 114u64
         sell(mut g, 0u64)
         assert g.towers.len() == 0u64
-        assert g.coins == 114u64 + (60u64 + 42u64 + 84u64) * 6u64 / 10u64
+        assert g.coins == 240u64 + 60u64 * 6u64 / 10u64
         assert can_build(g, 0u64, c)
     }
 }
@@ -198,20 +190,18 @@ test "niveaux" {
     provide { std.sys.Host } {
         let g = fresh()
         assert level(g) == 1u64
-        assert max_lvl(g) == 3u64
+        assert t_mult(g) == 1.0
         let c = first_site(g, T_PHARE)
         assert !try_build(mut g, T_PHARE, c)
         g.wave = 10u64
         assert level(g) == 2u64
-        assert max_lvl(g) == 4u64
+        assert t_mult(g) > 1.19 && t_mult(g) < 1.21
         assert unlocked(g, T_PHARE)
         assert !unlocked(g, T_HERSE)
         g.wave = 110u64
         assert unlocked(g, T_GLAS)
         g.coins = 100000u64
         assert try_build(mut g, T_ARBALETE, c)
-        for i in 0..20u64 { upgrade(mut g, 0u64) }
-        assert g.towers[0u64].lvl == 14u64
     }
 }
 

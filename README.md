@@ -41,8 +41,8 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | clic droit, Échap | annuler |
 | clic droit glissé | déplacer la vue |
 | M | lancer la marée basse |
-| U, X, S | améliorer, vendre, sonner le glas : sur la tour survolée, sinon sur la tour sélectionnée |
-| Clic sur une tour | la sélectionne ; un second clic l'améliore |
+| X, S | vendre, sonner le glas : sur la tour survolée, sinon sur la tour sélectionnée |
+| Clic sur une tour | la sélectionne |
 | F | vitesse ×1, ×2, ×3 |
 | N | décor suivant (phase de construction) |
 | Q, E | tourner la vue au clavier |
@@ -65,7 +65,7 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 
 ## Banc d'essai
 
-Un second exe ouvre le jeu avec toutes les armes débloquées, les écus illimités, les points de vie rendus en continu et 13 paliers d'amélioration. Une rangée de boutons en haut de l'écran choisit le décor ; `N` et `P` passent au suivant et au précédent.
+Un second exe ouvre le jeu avec toutes les armes débloquées, les écus illimités, et les points de vie rendus en continu. Une rangée de boutons en haut de l'écran choisit le décor ; `N` et `P` passent au suivant et au précédent.
 
 ```powershell
 blood build zombies.banc.main --release -o build/banc.exe
@@ -95,7 +95,7 @@ Le sol est coloré par sommet selon la hauteur, la pente et un bruit continu : a
 
 ## Niveaux
 
-Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et ajoute un palier d'amélioration à toutes les tours (palier maximum = niveau + 2).
+Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et toutes les armes frappent 20 % plus fort. Les armes n'ont plus d'amélioration individuelle.
 
 | Niveau | Nouveauté | Effet |
 | --- | --- | --- |
@@ -109,7 +109,6 @@ Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et ajout
 | 9 | Orgue | salve très rapide |
 | 10 | Glas | à sonner (S) : fige tous les noyés |
 
-Au survol d'une arme, une flèche dorée signale que tu peux payer son amélioration. Aux paliers 4 et 8 l'arme change d'aspect : socle doré, puis bannière et lueur.
 
 Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
 

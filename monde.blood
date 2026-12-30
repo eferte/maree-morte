@@ -86,7 +86,7 @@ pub const KINDS: u64 = 13u64
     slow: f32 = 0.0, lure: f32 = 0.0, lx: f32 = 0.0, ly: f32 = 0.0, flash: f32 = 0.0,
     burn: f32 = 0.0, burnd: f32 = 0.0, root: f32 = 0.0,
 }
-@derive(Copy) pub struct Tower { kind: u64, cx: u64, cy: u64, lvl: u64 = 1u64, cd: f32 = 0.0, aim: f32 = 0.0, anim: f32 = 0.0, bx: f32 = 0.0, by: f32 = 0.0, bz: f32 = 0.0 }
+@derive(Copy) pub struct Tower { kind: u64, cx: u64, cy: u64, cd: f32 = 0.0, aim: f32 = 0.0, anim: f32 = 0.0, bx: f32 = 0.0, by: f32 = 0.0, bz: f32 = 0.0 }
 @derive(Copy) pub struct Shot { kind: u64, sx: f32, sy: f32, sz: f32, tx: f32, ty: f32, tz: f32, t: f32, dur: f32, dmg: f32, rad: f32 = 2.0 }
 @derive(Copy) pub struct Part { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, life: f32, max: f32, size: f32, r: f32, g: f32, b: f32 }
 @derive(Copy) pub struct Ring { x: f32, y: f32, t: f32, max: f32, rad: f32 }
@@ -237,8 +237,7 @@ pub fn t_name(k: u64) -> str {
     }
 }
 pub fn t_reach(t: Tower) -> f32 {
-    if t_trap(t.kind) || t.kind == T_RELIQUAIRE || t.kind == T_GLAS { return t_range(t.kind) }
-    t_range(t.kind) * (1.0 + (if t.kind == T_CLOCHE { 0.15 } else { 0.08 }) * std.num.min(t.lvl - 1u64, 6u64).to_f32())
+    t_range(t.kind)
 }
 pub fn t_role(k: u64) -> str {
     match k {
@@ -263,19 +262,6 @@ pub fn t_stats(k: u64) -> str {
         _ => "Fige 4 s tous les noyés · repos 60 s",
     }
 }
-fn dec1(x: f32) -> str {
-    let q = std.f32.round(x * 10.0).to_u64()
-    "${q / 10u64},${q % 10u64}"
-}
-pub fn t_gain(t: Tower) -> str {
-    if t.lvl <= 1u64 { return "" }
-    if t.kind == T_RELIQUAIRE { return "Palier ${t.lvl} : +${25u64 + 8u64 * (t.lvl - 1u64)} % de dégâts aux voisines" }
-    if t.kind == T_CLOCHE { return "Palier ${t.lvl} : attire ${dec1(5.0 + 0.5 * std.num.min(t.lvl - 1u64, 6u64).to_f32())} s · portée ${dec1(t_reach(t))}" }
-    if t.kind == T_GLAS { return "Palier ${t.lvl} : fige ${dec1(4.0 + 0.5 * (t.lvl - 1u64).to_f32())} s" }
-    if t.kind == T_FILET { return "Palier ${t.lvl} : fige ${dec1(3.0 + 0.5 * (t.lvl - 1u64).to_f32())} s" }
-    if t.kind == T_HERSE { return "Palier ${t.lvl} : dégâts ×${dec1(t_mult(t))}" }
-    "Palier ${t.lvl} : dégâts ×${dec1(t_mult(t))} · portée ${dec1(t_reach(t))}"
-}
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
 pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
@@ -283,10 +269,9 @@ pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
 pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_GLAS }
 pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 1u64 } else { k - 2u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
-pub fn max_lvl(g: Game) -> u64 { if g.bench { 13u64 } else { 2u64 + level(g) } }
 pub fn unlocked(g: Game, k: u64) -> bool { g.bench || level(g) >= t_unlock(k) }
 pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, _ => 60.0 } }
-pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) + t_cost(t.kind) * 7u64 / 10u64 * (t.lvl * (t.lvl - 1u64) / 2u64) }
+pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) }
 pub fn t_help(k: u64) -> str {
     match k {
         0u64 => "Arbalète — tir rapide sur un noyé à la fois. Bon marché, à poser en nombre.",
@@ -305,8 +290,7 @@ pub fn t_help(k: u64) -> str {
     }
 }
 
-pub fn t_up_cost(t: Tower) -> u64 { t_cost(t.kind) * 7u64 / 10u64 * t.lvl }
-pub fn t_mult(t: Tower) -> f32 { 1.0 + 0.4 * (t.lvl - 1u64).to_f32() }
+pub fn t_mult(g: Game) -> f32 { 1.0 + 0.2 * (level(g) - 1u64).to_f32() }
 
 pub fn wave_low(w: u64) -> f32 {
     match w { 0u64 => 3.3, 1u64 => 2.7, 2u64 => 2.5, 3u64 => 2.0, 4u64 => 1.9, 5u64 => 1.3, 6u64 => 1.2, 7u64 => 0.8, 8u64 => 0.7, _ => 0.1 }
@@ -963,7 +947,6 @@ pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
     g.coins = g.coins - price(g, kind)
     g.towers.push(Tower { kind, cx: c % N, cy: c / N })
     sfx(mut g, 5u64)
-    if g.towers.len() == 1u64 { say(mut g, "Survolez une arme posée et appuyez sur U pour l'améliorer, ou cliquez-la deux fois") }
     if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
     burst(mut g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5, g.hc[c] + 0.3, 10u64, 0.55, 0.5, 0.4, 0.35)
     if g.coins < price(g, kind) { g.pick = -1i64 }
@@ -982,26 +965,6 @@ pub fn sell(mut g: Game, i: u64) {
     g.towers.truncate(last)
     g.sel = -1i64
     if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
-}
-
-pub fn upgrade(mut g: Game, i: u64) {
-    if i >= g.towers.len() { return }
-    let t = g.towers[i]
-    if t.lvl >= max_lvl(g) {
-        say(mut g, "Palier ${t.lvl} : le maximum au niveau ${level(g)}. Le niveau suivant en ajoute un")
-        return
-    }
-    let cost = t_up_cost(t)
-    if g.coins < cost {
-        say(mut g, "Amélioration : il manque ${cost - g.coins} écus")
-        return
-    }
-    g.coins = g.coins - cost
-    g.towers[i].lvl = t.lvl + 1u64
-    sfx(mut g, 7u64)
-    g.rings.push(Ring { x: t.cx.to_f32() + 0.5, y: t.cy.to_f32() + 0.5, t: 0.0, max: 0.7, rad: 2.2 })
-    if tier_of(t.lvl + 1u64) > tier_of(t.lvl) { say(mut g, "${t_name(t.kind)} : nouvel aspect au palier ${t.lvl + 1u64}") }
-    burst(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 2.5, 14u64, 0.9, 0.75, 0.3, 0.3)
 }
 
 pub fn ring_bell(mut g: Game, i: u64) {
@@ -1025,7 +988,7 @@ pub fn ring_bell(mut g: Game, i: u64) {
         g.rings.push(Ring { x: gx, y: gy, t: -0.5, max: 2.2, rad: 30.0 })
         g.shake = 0.4
         for j in 0..g.zombies.len() {
-            if g.zombies[j].state == Z_WALK || g.zombies[j].state == Z_EMERGE { g.zombies[j].root = 4.0 + 0.5 * (t.lvl - 1u64).to_f32() }
+            if g.zombies[j].state == Z_WALK || g.zombies[j].state == Z_EMERGE { g.zombies[j].root = 4.0 }
         }
         say(mut g, "Le glas fige la baie")
         sfx(mut g, 19u64)
@@ -1044,7 +1007,7 @@ pub fn ring_bell(mut g: Game, i: u64) {
         let dx = z.x - bx
         let dy = z.y - by
         if dx * dx + dy * dy < rad * rad && (z.state == Z_WALK || z.state == Z_EMERGE) {
-            g.zombies[j].lure = 5.0 + 0.5 * std.num.min(t.lvl - 1u64, 6u64).to_f32()
+            g.zombies[j].lure = 5.0
             g.zombies[j].lx = bx
             g.zombies[j].ly = by
         }
@@ -1347,7 +1310,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
     let x = t.cx.to_f32() + 0.5
     let y = t.cy.to_f32() + 0.5
     let th = g.hc[t.cy * N + t.cx]
-    let mult = t_mult(t)
+    let mult = t_mult(g)
     if t_active(t.kind) || t.kind == T_RELIQUAIRE || g.tide - th > 0.3 {
         g.towers[i] = t
         if t.kind == T_CLOCHE && t.cd <= 0.0 && g.tide - th <= 0.3 {
@@ -1364,10 +1327,10 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
     for r in 0..g.towers.len() {
         let o = g.towers[r]
         if o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - t.cx.to_f32(), o.cy.to_f32() - t.cy.to_f32()) < t_range(T_RELIQUAIRE) {
-            mult = mult * (1.0 + 0.25 + 0.08 * (o.lvl - 1u64).to_f32())
+            mult = mult * 1.25
         }
     }
-    mult = std.f32.min(mult, t_mult(t) * 2.5)
+    mult = std.f32.min(mult, t_mult(g) * 2.5)
     let base = t_reach(t)
     if t.kind == T_HERSE {
         for j in 0..g.zombies.len() {
@@ -1395,7 +1358,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
                 g.rings.push(Ring { x, y, t: 0.0, max: 0.6, rad: base })
                 for j in 0..g.zombies.len() {
                     let z = g.zombies[j]
-                    if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base { g.zombies[j].root = 3.0 + 0.5 * (t.lvl - 1u64).to_f32() }
+                    if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base { g.zombies[j].root = 3.0 }
                 }
             }
         }
@@ -1617,7 +1580,7 @@ pub fn update(mut g: Game, dt: f32) {
                 g.levelup = 9.0
                 g.lvl_title = "Niveau ${lv}"
                 sfx(mut g, 11u64)
-                g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Paliers d'amélioration jusqu'à ${max_lvl(g)}." } else { "Niveau ${lv} ! Paliers d'amélioration jusqu'à ${max_lvl(g)}." }
+                g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort." }
             }
             if g.wave % SCENE_LEN == 0u64 { set_scene(mut g, g.wave / SCENE_LEN % SCENES) }
             say(mut g, "Marée repoussée ! +${bonus} écus")

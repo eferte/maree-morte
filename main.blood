@@ -24,7 +24,6 @@ namespace zombies
     Rot { d: u64 }
     Pan { dx: f32, dy: f32 }
     Sell
-    Upgrade
     Ring
     Cancel
     Restart
@@ -51,7 +50,7 @@ fn next_text(g: Game) -> str {
     if g.bench { return "Banc d'essai : toutes les armes, écus illimités. Décors en haut de l'écran" }
     let nk = level(g) + 3u64
     let left = 10u64 - g.wave % 10u64
-    let what = if nk < KINDS { "${t_name(nk)} et un palier de plus" } else { "un palier d'amélioration de plus" }
+    let what = if nk < KINDS { "${t_name(nk)}, et toutes les armes frappent plus fort" } else { "toutes les armes frappent plus fort" }
     "Niveau suivant dans ${left} marée${if left > 1u64 { "s" } else { "" }} : ${what}"
 }
 
@@ -172,19 +171,8 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 v.col("detail", ui.Box { gap: 6.0, h: .Fixed(DETAIL), pad: ui.Insets.all(10.0), style: detail }) { mut v =>
                     if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() {
                         let t = g.towers[g.sel.to_u64()]
-                        v.text("n", "${t_name(t.kind)} — palier ${t.lvl} sur ${max_lvl(g)}", gold)
+                        v.text("n", t_name(t.kind), gold)
                         v.text("s", t_stats(t.kind), small)
-                        if t_gain(t) != "" { v.text("g", t_gain(t), gold) }
-                        if t.lvl < max_lvl(g) {
-                            let off = g.coins < t_up_cost(t)
-                            v.row("up", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if off { wide_off } else { wide } }) { mut v =>
-                                v.on_click(Msg.Upgrade)
-                                v.text("l", "Améliorer (U)  ${t_up_cost(t)}", if off { lab_off } else { lab })
-                                coin(mut v, "c", g.time, 14.0, off)
-                            }
-                        } else {
-                            v.text("mx", "Palier maximum. Le niveau ${level(g) + 1u64} en ajoute un.", small)
-                        }
                         if t_active(t.kind) && t.kind != T_CLOCHE {
                             let verb = "Sonner (S)"
                             v.row("ring", ui.Box { align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if t.cd > 0.0 { wide_off } else { wide_go } }) { mut v =>
@@ -206,11 +194,11 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         let hv = if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
                         if hv >= 0i64 {
                             let ht = g.towers[hv.to_u64()]
-                            v.text("n", "${t_name(ht.kind)} — palier ${ht.lvl} sur ${max_lvl(g)}", gold)
-                            v.text("h", if ht.lvl < max_lvl(g) { "Touche U ou deux clics pour l'améliorer : ${t_up_cost(ht)} écus. X la vend. Paliers 4 et 8 : nouvel aspect." } else { "Palier maximum pour ce niveau. X la vend." }, small)
+                            v.text("n", t_name(ht.kind), gold)
+                            v.text("h", "${t_stats(ht.kind)}. Cliquez-la pour la sélectionner, X la vend.", small)
                         } else {
                             v.text("n", "Aucune sélection", gold)
-                            v.text("h", "Choisissez une arme dans la liste pour la poser. Survolez une tour posée : U l'améliore, X la vend.", small)
+                            v.text("h", "Choisissez une arme dans la liste pour la poser. Survolez une tour posée : X la vend.", small)
                         }
                     }
                 }
@@ -320,7 +308,6 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 113u32 }, none, Msg.Rot { d: 3u64 })
     v.key(ui.KeyIn.Char { ch: 101u32 }, none, Msg.Rot { d: 1u64 })
     v.key(ui.KeyIn.Char { ch: 120u32 }, none, Msg.Sell)
-    v.key(ui.KeyIn.Char { ch: 117u32 }, none, Msg.Upgrade)
     v.key(ui.KeyIn.Char { ch: 115u32 }, none, Msg.Ring)
     v.key(ui.KeyIn.Left, none, Msg.Pan { dx: 60.0, dy: 0.0 })
     v.key(ui.KeyIn.Right, none, Msg.Pan { dx: -60.0, dy: 0.0 })
@@ -418,11 +405,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
                 let ti = tower_at(g, g.hx, g.hy)
                 if ti >= 0i64 {
                     g.pick = -1i64
-                    if g.sel == ti {
-                        upgrade(mut g, ti.to_u64())
-                    } else {
-                        g.sel = ti
-                    }
+                    g.sel = ti
                 } else if g.pick >= 0i64 {
                     let _ = try_build(mut g, g.pick.to_u64(), c)
                 } else {
@@ -520,10 +503,6 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
         Msg.Sell => {
             let i = target(g)
             if i >= 0i64 { sell(mut g, i.to_u64()) }
-        }
-        Msg.Upgrade => {
-            let i = target(g)
-            if i >= 0i64 { upgrade(mut g, i.to_u64()) }
         }
         Msg.Ring => {
             let i = target(g)

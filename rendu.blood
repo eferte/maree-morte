@@ -439,74 +439,18 @@ fn draw_zombie(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
     }
 }
 
-fn box3(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, c: ui.Color) {
-    let a = V3 { x: x0, y: y0, z: z1 }
-    let b = V3 { x: x1, y: y0, z: z1 }
-    let cc = V3 { x: x1, y: y1, z: z1 }
-    let d = V3 { x: x0, y: y1, z: z1 }
-    quad3(mut g, sx, sy, k, ang, a, b, cc, d, c, 1.0)
-    quad3(mut g, sx, sy, k, ang, V3 { x: x0, y: y0, z: z0 }, V3 { x: x1, y: y0, z: z0 }, b, a, c, 1.0)
-    quad3(mut g, sx, sy, k, ang, V3 { x: x1, y: y0, z: z0 }, V3 { x: x1, y: y1, z: z0 }, cc, b, c, 1.0)
-    quad3(mut g, sx, sy, k, ang, V3 { x: x1, y: y1, z: z0 }, V3 { x: x0, y: y1, z: z0 }, d, cc, c, 1.0)
-    quad3(mut g, sx, sy, k, ang, V3 { x: x0, y: y1, z: z0 }, V3 { x: x0, y: y0, z: z0 }, a, d, c, 1.0)
-}
-
-fn drum3(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, r: f32, z0: f32, z1: f32, c: ui.Color) {
-    for i in 0..8u64 {
-        let (s0, c0) = std.f32.sin_cos(i.to_f32() * 0.7853982 + 0.3927)
-        let (s1, c1) = std.f32.sin_cos((i + 1u64).to_f32() * 0.7853982 + 0.3927)
-        let p0 = V3 { x: c0 * r, y: s0 * r, z: z1 }
-        let p1 = V3 { x: c1 * r, y: s1 * r, z: z1 }
-        quad3(mut g, sx, sy, k, ang, V3 { x: c0 * r, y: s0 * r, z: z0 }, V3 { x: c1 * r, y: s1 * r, z: z0 }, p1, p0, c, 1.0)
-        tri3(mut g, sx, sy, k, ang, V3 { x: 0.0, y: 0.0, z: z1 }, p0, p1, c, 1.0)
-    }
-}
-
-pub fn tier_of(lvl: u64) -> u64 { if lvl >= 8u64 { 2u64 } else if lvl >= 4u64 { 1u64 } else { 0u64 } }
-
-fn tower_tier(mut g: Game, t: Tower, sx: f32, sy: f32, k: f32, ang: f32, tr: f32, tg: f32, tb: f32) {
-    let tier = tier_of(t.lvl)
-    if tier == 0u64 { return }
-    let stone = rgba(0.66 * tr, 0.64 * tg, 0.6 * tb, 1.0)
-    let gold = rgba(0.95 * tr, 0.74 * tg, 0.24 * tb, 1.0)
-    let wood = rgba(0.3 * tr, 0.2 * tg, 0.12 * tb, 1.0)
-    if t_trap(t.kind) {
-        for c in 0..4u64 {
-            let px: f32 = if c % 2u64 == 0u64 { -0.85 } else { 0.85 }
-            let py: f32 = if c < 2u64 { -0.85 } else { 0.85 }
-            box3(mut g, sx, sy, k, ang, px - 0.09, py - 0.09, 0.0, px + 0.09, py + 0.09, 0.42, stone)
-            box3(mut g, sx, sy, k, ang, px - 0.12, py - 0.12, 0.42, px + 0.12, py + 0.12, 0.54, gold)
-        }
-    } else {
-        drum3(mut g, sx, sy, k, ang, 1.18, 0.0, 0.2, stone)
-        drum3(mut g, sx, sy, k, ang, 1.04, 0.2, 0.3, gold)
-    }
-    if tier == 2u64 {
-        box3(mut g, sx, sy, k, ang, -1.03, 0.93, 0.0, -0.93, 1.03, 4.6, wood)
-        flag(mut g, sx, sy, k, ang, -0.98, 0.98, 3.85, 0.7071, -0.7071, 1.6, 0.85, tr, tg, tb)
-    }
-}
-
 fn draw_tower(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
     let t = g.towers[i]
     let x = t.cx.to_f32() + 0.5
     let y = t.cy.to_f32() + 0.5
     let h = g.hc[t.cy * N + t.cx]
     let (sx, sy) = scr(g, x, y, h)
-    let k = g.zoom * (0.8 + 0.05 * std.num.min(t.lvl - 1u64, 5u64).to_f32())
+    let k = g.zoom * 0.8
     let off = g.tide - h > 0.3
     let dr = if off { 0.55 } else { 1.0 }
     blob(mut g.out, sx + 0.2 * g.zoom, sy + 0.05 * g.zoom, 1.25 * g.zoom, 0.7 * g.zoom, 0.0, 0.0, 0.0, 0.45)
     g.dz = h
     let base = view_dir(g, 0u64)
-    if tier_of(t.lvl) > 0u64 {
-        if !g.emd {
-            g.emd = true
-            g.em0 = g.out.len()
-        }
-        tower_tier(mut g, t, sx, sy, k, base.to_f32() * DSTEP, tr * dr, tg * dr, tb)
-        g.em1 = g.out.len()
-    }
     if t.kind == T_ARBALETE {
         emit(mut g, 12u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
         emit(mut g, 13u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), sx, sy, k, tr * dr, tg * dr, tb, 1.0)
@@ -549,25 +493,6 @@ fn draw_tower(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
             diamond(mut g.out, sx, sy - 3.6 * g.kz * k - 10.0 + bob, 5.0, 5.0, rgba(1.0, 0.8, 0.2, 0.95))
         }
     }
-    if tier_of(t.lvl) == 2u64 && !off {
-        let pulse = 0.6 + 0.4 * std.f32.sin(g.time * 2.2 + t.cx.to_f32())
-        blob(mut g.out, sx, sy, 1.5 * k, 0.85 * k, 1.0, 0.8, 0.3, 0.22 * pulse)
-    }
-    let hot = g.hov && g.hx == t.cx && g.hy == t.cy
-    if hot && t.lvl < max_lvl(g) && g.coins >= t_up_cost(t) {
-        let ax = sx + 11.0
-        let ay = sy - 4.0 * g.kz * k - 10.0 + std.f32.sin(g.time * 2.5 + t.cy.to_f32()) * 1.5
-        let gold = rgba(1.0, 0.82, 0.22, 0.6)
-        tri1(mut g.out, ax, ay - 4.5, ax - 4.0, ay, ax + 4.0, ay, gold)
-        rect(mut g.out, ax - 1.5, ay, 3.0, 4.0, gold)
-    }
-    for l in 1..(if hot { t.lvl } else { 1u64 }) {
-        let q = l - 1u64
-        let big = q / 5u64
-        if big < 6u64 {
-            diamond(mut g.out, sx - 14.0 + (q % 5u64).to_f32() * 7.0, sy + 0.5 * g.zoom + big.to_f32() * 7.0, 3.0, 3.0, rgba(1.0, 0.82, 0.25, 1.0))
-        }
-    }
 }
 
 fn phare_fx(mut g: Game, i: u64) {
@@ -576,7 +501,7 @@ fn phare_fx(mut g: Game, i: u64) {
     let y = t.cy.to_f32() + 0.5
     let h = g.hc[t.cy * N + t.cx]
     let (sx, sy) = scr(g, x, y, h)
-    let k = g.zoom * (0.8 + 0.05 * std.num.min(t.lvl - 1u64, 5u64).to_f32())
+    let k = g.zoom * 0.8
     let ly = sy - 4.4 * g.kz * k
     let pulse = 0.6 + 0.4 * std.f32.sin(g.time * 5.0 + t.cx.to_f32())
     if g.tide - h <= 0.3 { blob(mut g.out, sx, ly, 0.9 * k, 0.9 * k, 1.0, 0.9, 0.5, 0.35 * pulse) }
