@@ -151,6 +151,7 @@ pub struct Game {
     drowned: u64 = 0u64
     time: f32 = 0.0
     levelup: f32 = 0.0
+    unlock: f32 = 0.0
     wither: f32 = 0.0
     pitch: f32 = 0.6155
     ky: f32 = 0.4082
@@ -1104,6 +1105,7 @@ pub fn start_on(mut g: Game, s: u64) {
 pub fn restart(mut g: Game) {
     g.newscene = false
     g.levelup = 0.0
+    g.unlock = 0.0
     for i in 0..g.towers.len() {
         let t = g.towers[i]
         g.blocked[t.cy * N + t.cx] = 0u8
@@ -1557,6 +1559,7 @@ pub fn update(mut g: Game, dt: f32) {
     g.time = g.time + dt
     g.note_t = std.f32.max(0.0, g.note_t - dt)
     g.levelup = std.f32.max(0.0, g.levelup - dt)
+    g.unlock = std.f32.max(0.0, g.unlock - dt)
     g.shake = std.f32.max(0.0, g.shake - dt)
     if g.phase == PH_WON || g.phase == PH_LOST {
         parts_tick(mut g, dt)
@@ -1607,9 +1610,8 @@ pub fn update(mut g: Game, dt: f32) {
             if g.wave % SCENE_LEN == 0u64 && g.opened < SCENES {
                 g.opened = g.opened + 1u64
                 g.save = true
-                g.levelup = 9.0
-                g.lvl_title = "Nouveau terrain : ${scene_name(g.opened - 1u64)}"
-                g.lvl_note = "Il t'attend au début de ta prochaine partie."
+                g.unlock = 15.0
+                sfx(mut g, 11u64)
             }
             say(mut g, "Marée repoussée ! +${bonus} écus")
             sfx(mut g, 13u64)

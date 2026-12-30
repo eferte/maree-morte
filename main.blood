@@ -268,6 +268,21 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 }
             }
         }
+        if g.unlock > 0.0 && !g.menu && g.opened > 1u64 {
+            let s = g.opened - 1u64
+            v.col("ulv", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
+                v.on_click(Msg.Cancel)
+                v.col("ul", ui.Box { w: .Hug, gap: 12.0, align: .Center, style: sheet }) { mut v =>
+                    v.text("k", "Nouveau terrain débloqué", gold)
+                    v.text("t", scene_name(s), big)
+                    v.stack("th", ui.Box { w: .Fixed(SCW), h: .Fixed(SCH), style: sea }) { mut v =>
+                        if g.treeok && s < g.sthumbs.len() { v.tris(g.sthumbs[s].view_of()) }
+                    }
+                    v.text("n", "25 marées repoussées. Ce terrain t'attend au début de ta prochaine partie.", name)
+                    v.text("c", "Clique ou appuie sur Échap pour continuer", small)
+                }
+            }
+        }
         if g.menu {
             v.col("veil", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
                 v.col("menu", ui.Box { w: .Hug, gap: 18.0, align: .Center, style: sheet }) { mut v =>
@@ -441,7 +456,9 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             g.w = w
             g.h = h
             pick_cell(mut g)
-            if g.hov && g.phase < 5u64 && !g.menu {
+            let was = g.unlock > 0.0
+            g.unlock = 0.0
+            if g.hov && g.phase < 5u64 && !g.menu && !was {
                 let c = g.hy * N + g.hx
                 let ti = tower_at(g, g.hx, g.hy)
                 if ti >= 0i64 {
@@ -485,6 +502,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             g.drag = false
         }
         Msg.Cancel => {
+            g.unlock = 0.0
             g.pick = -1i64
             g.sel = -1i64
         }
