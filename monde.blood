@@ -263,6 +263,19 @@ pub fn t_stats(k: u64) -> str {
         _ => "Fige 4 s tous les noyés · repos 60 s",
     }
 }
+fn dec1(x: f32) -> str {
+    let q = std.f32.round(x * 10.0).to_u64()
+    "${q / 10u64},${q % 10u64}"
+}
+pub fn t_gain(t: Tower) -> str {
+    if t.lvl <= 1u64 { return "" }
+    if t.kind == T_RELIQUAIRE { return "Palier ${t.lvl} : +${25u64 + 8u64 * (t.lvl - 1u64)} % de dégâts aux voisines" }
+    if t.kind == T_CLOCHE { return "Palier ${t.lvl} : attire ${dec1(5.0 + 0.5 * std.num.min(t.lvl - 1u64, 6u64).to_f32())} s · portée ${dec1(t_reach(t))}" }
+    if t.kind == T_GLAS { return "Palier ${t.lvl} : fige ${dec1(4.0 + 0.5 * (t.lvl - 1u64).to_f32())} s" }
+    if t.kind == T_FILET { return "Palier ${t.lvl} : fige ${dec1(3.0 + 0.5 * (t.lvl - 1u64).to_f32())} s" }
+    if t.kind == T_HERSE { return "Palier ${t.lvl} : dégâts ×${dec1(t_mult(t))}" }
+    "Palier ${t.lvl} : dégâts ×${dec1(t_mult(t))} · portée ${dec1(t_reach(t))}"
+}
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
 pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }

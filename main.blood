@@ -174,6 +174,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         let t = g.towers[g.sel.to_u64()]
                         v.text("n", "${t_name(t.kind)} — palier ${t.lvl} sur ${max_lvl(g)}", gold)
                         v.text("s", t_stats(t.kind), small)
+                        if t_gain(t) != "" { v.text("g", t_gain(t), gold) }
                         if t.lvl < max_lvl(g) {
                             let off = g.coins < t_up_cost(t)
                             v.row("up", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if off { wide_off } else { wide } }) { mut v =>
