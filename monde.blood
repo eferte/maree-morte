@@ -272,9 +272,9 @@ pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100
 pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
 pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
 pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_GLAS }
-pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 1u64 } else { k - 2u64 } }
+pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 0u64 } else { (k - 3u64) * 5u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
-pub fn unlocked(g: Game, k: u64) -> bool { g.bench || level(g) >= t_unlock(k) }
+pub fn unlocked(g: Game, k: u64) -> bool { g.bench || g.wave >= t_unlock(k) }
 pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, _ => 60.0 } }
 pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) }
 pub fn t_help(k: u64) -> str {
@@ -926,7 +926,7 @@ pub fn why_not(g: Game, kind: u64, c: u64) -> str {
 
 pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
     if !unlocked(g, kind) {
-        say(mut g, "${t_name(kind)} : se débloque au niveau ${t_unlock(kind)}")
+        say(mut g, "${t_name(kind)} : se débloque à la marée ${t_unlock(kind) + 1u64}")
         return false
     }
     if g.coins < price(g, kind) {
@@ -1598,14 +1598,15 @@ pub fn update(mut g: Game, dt: f32) {
             g.coins = g.coins + bonus
             g.wave = g.wave + 1u64
             g.phase = PH_BUILD
+            let nk = g.wave / 5u64 + 3u64
+            let gift = g.wave % 5u64 == 0u64 && nk < KINDS
             if g.wave % 10u64 == 0u64 {
                 let lv = level(g)
-                let nk = lv + 2u64
                 g.levelup = 9.0
                 g.lvl_title = "Niveau ${lv}"
                 g.hp = 20i64
                 sfx(mut g, 11u64)
-                g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." }
+                g.lvl_note = if gift { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." }
             }
             if g.wave % SCENE_LEN == 0u64 && g.opened < SCENES {
                 g.opened = g.opened + 1u64
@@ -1613,7 +1614,7 @@ pub fn update(mut g: Game, dt: f32) {
                 g.unlock = 15.0
                 sfx(mut g, 11u64)
             }
-            say(mut g, "Marée repoussée ! +${bonus} écus")
+            say(mut g, if gift { "Marée repoussée ! +${bonus} écus · nouvelle arme : ${t_name(nk)}" } else { "Marée repoussée ! +${bonus} écus" })
             sfx(mut g, 13u64)
             preview(mut g)
             g.pt = 0.0

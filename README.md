@@ -95,19 +95,19 @@ Le sol est coloré par sommet selon la hauteur, la pente et un bruit continu : a
 
 ## Niveaux
 
-Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et toutes les armes frappent 20 % plus fort. Tu retrouves aussi tous tes points de vie. Les armes n'ont plus d'amélioration individuelle.
+Une arme se débloque toutes les 5 marées. Un niveau toutes les 10 marées : toutes les armes frappent 20 % plus fort et tu retrouves tous tes points de vie. Les armes n'ont plus d'amélioration individuelle.
 
-| Niveau | Nouveauté | Effet |
+| Marée | Nouveauté | Effet |
 | --- | --- | --- |
-| 2 | Phare | rayon continu, très longue portée, une cible |
-| 3 | Herse | piège : blesse ceux qui passent dessus |
-| 4 | Feu grégeois | flammes courtes, brûlure qui dure |
-| 5 | Filet | piège : immobilise un groupe, puis se retend |
-| 6 | Trébuchet | rocher à très longue portée, large impact |
-| 7 | Reliquaire | renforce les tours voisines |
-| 8 | Baliste | carreau qui traverse une file |
-| 9 | Orgue | salve très rapide |
-| 10 | Glas | à sonner (S) : fige tous les noyés |
+| 6 | Phare | rayon continu, très longue portée, une cible |
+| 11 | Herse | piège : blesse ceux qui passent dessus |
+| 16 | Feu grégeois | flammes courtes, brûlure qui dure |
+| 21 | Filet | piège : immobilise un groupe, puis se retend |
+| 26 | Trébuchet | rocher à très longue portée, large impact |
+| 31 | Reliquaire | renforce les tours voisines |
+| 36 | Baliste | carreau qui traverse une file |
+| 41 | Orgue | salve très rapide |
+| 46 | Glas | à sonner (S) : fige tous les noyés |
 
 
 Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.

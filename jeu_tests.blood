@@ -202,12 +202,17 @@ test "niveaux" {
         assert t_mult(g) == 1.0
         let c = first_site(g, T_PHARE)
         assert !try_build(mut g, T_PHARE, c)
+        g.wave = 5u64
+        assert unlocked(g, T_PHARE)
+        assert !unlocked(g, T_HERSE)
         g.wave = 10u64
         assert level(g) == 2u64
         assert t_mult(g) > 1.19 && t_mult(g) < 1.21
-        assert unlocked(g, T_PHARE)
-        assert !unlocked(g, T_HERSE)
-        g.wave = 110u64
+        assert unlocked(g, T_HERSE)
+        assert !unlocked(g, T_FEU)
+        g.wave = 44u64
+        assert !unlocked(g, T_GLAS)
+        g.wave = 45u64
         assert unlocked(g, T_GLAS)
         g.coins = 100000u64
         assert try_build(mut g, T_ARBALETE, c)

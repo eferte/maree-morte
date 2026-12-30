@@ -48,10 +48,13 @@ fn list_vis(g: Game) -> u64 {
 
 fn next_text(g: Game) -> str {
     if g.bench { return "Banc d'essai : toutes les armes, écus illimités. Décors en haut de l'écran" }
-    let nk = level(g) + 3u64
-    let left = 10u64 - g.wave % 10u64
-    let what = if nk < KINDS { "${t_name(nk)}, et toutes les armes frappent plus fort" } else { "toutes les armes frappent plus fort" }
-    "Niveau suivant dans ${left} marée${if left > 1u64 { "s" } else { "" }} : ${what}"
+    let nk = g.wave / 5u64 + 4u64
+    let left = 5u64 - g.wave % 5u64
+    let lvl = 10u64 - g.wave % 10u64
+    let s = if left > 1u64 { "s" } else { "" }
+    if nk < KINDS && left < lvl { return "Dans ${left} marée${s} : ${t_name(nk)}" }
+    if nk < KINDS { return "Dans ${left} marée${s} : ${t_name(nk)}, et un niveau de plus (armes plus fortes, points de vie rendus)" }
+    "Niveau suivant dans ${lvl} marée${if lvl > 1u64 { "s" } else { "" }} : toutes les armes frappent plus fort"
 }
 
 fn coin(mut v: ui.View<Msg>, key: str, t: f32, size: f32, off: bool) {
@@ -159,7 +162,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                             }
                             v.col("tx", ui.Box { gap: 3.0 }) { mut v =>
                                 v.text("n", t_name(k), if locked || poor { name_off } else { name })
-                                v.text("r", if locked { "Niveau ${t_unlock(k)} · marée ${(t_unlock(k) - 1u64) * 10u64 + 1u64}" } else { t_role(k) }, if locked { small_off } else { small })
+                                v.text("r", if locked { "Marée ${t_unlock(k) + 1u64}" } else { t_role(k) }, if locked { small_off } else { small })
                             }
                             v.row("p", ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
                                 v.text("l", "${price(g, k)}", if locked || poor { lab_off } else { gold })
@@ -533,7 +536,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
         Msg.Pick { k } => {
             sfx(mut g, if !unlocked(g, k.to_u64()) || g.coins < price(g, k.to_u64()) { 8u64 } else { 15u64 })
             if !unlocked(g, k.to_u64()) {
-                say(mut g, "${t_name(k.to_u64())} : se débloque au niveau ${t_unlock(k.to_u64())}, à la marée ${(t_unlock(k.to_u64()) - 1u64) * 10u64 + 1u64}")
+                say(mut g, "${t_name(k.to_u64())} : se débloque à la marée ${t_unlock(k.to_u64()) + 1u64}")
                 g.pick = -1i64
             } else if g.coins < price(g, k.to_u64()) {
                 say(mut g, "${t_name(k.to_u64())} : il manque ${price(g, k.to_u64()) - g.coins} écus")
