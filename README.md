@@ -131,4 +131,4 @@ Textures de sol : `python tools/build_sol.py assets [décor...]` (une minute par
 
 ## Licence
 
-Licence MIT, voir `LICENSE`. Elle couvre le code du jeu, les modèles, les textures et les sons. Le dossier `vendor/` contient les paquets d’interface de Blood, modifiés pour ce jeu : ils restent sous la licence de Blood.
+Licence MIT, voir `LICENSE`. Elle couvre le code du jeu, les modèles, les textures et les sons. Le dossier `vendor/` contient les paquets d’interface de Blood, modifiés pour ce jeu. Blood est sous licence MIT (Copyright (c) 2026 Anomaly) : le texte est dans `vendor/LICENSE`, les mentions des œuvres tierces dans `vendor/THIRD-PARTY-NOTICES.md`.
