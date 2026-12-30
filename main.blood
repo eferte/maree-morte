@@ -20,6 +20,7 @@ namespace zombies
     Speed
     Scene
     ScenePrev
+    SceneTo { s: u64 }
     Rot { d: u64 }
     Pan { dx: f32, dy: f32 }
     Sell
@@ -47,7 +48,7 @@ fn list_vis(g: Game) -> u64 {
 }
 
 fn next_text(g: Game) -> str {
-    if g.bench { return "Banc d'essai : toutes les armes, écus illimités. N et P changent de décor" }
+    if g.bench { return "Banc d'essai : toutes les armes, écus illimités. Décors en haut de l'écran" }
     let nk = level(g) + 3u64
     let left = 10u64 - g.wave % 10u64
     let what = if nk < KINDS { "${t_name(nk)} et un palier de plus" } else { "un palier d'amélioration de plus" }
@@ -221,6 +222,12 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         v.text("tide", "Mer ${(g.tide * 10.0).to_u64() / 10u64},${(g.tide * 10.0).to_u64() % 10u64} m", txt)
                         v.text("zz", "Noyés ${g.zombies.len()} (+${g.queue.len()})", txt)
                         v.text("phase", phase_text(g), txt)
+                    }
+                    if g.bench {
+                        v.row("scenes", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: panel }) { mut v =>
+                            v.text("l", "Décor", small)
+                            for s in 0..SCENES { v.button_styled("sc${s}", scene_name(s), if s == g.scene { go } else { btn }, Msg.SceneTo { s }) }
+                        }
                     }
                     if g.levelup > 0.0 {
                         v.col("lvlup", ui.Box { w: .Hug, gap: 6.0, style: panel }) { mut v =>
@@ -492,6 +499,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
         }
         Msg.Launch => launch(mut g),
         Msg.Scene => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + 1u64) % SCENES) } }
+        Msg.SceneTo { s } => { if g.phase == PH_BUILD { set_scene(mut g, s) } else { say(mut g, "Le décor se change entre deux marées") } }
         Msg.ScenePrev => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + SCENES - 1u64) % SCENES) } }
         Msg.Speed => { g.speed = if g.speed >= 3.0 { 1.0 } else { g.speed + 1.0 } }
         Msg.Rot { d } => {

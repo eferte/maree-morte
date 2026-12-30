@@ -64,7 +64,7 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 
 ## Banc d'essai
 
-Un second exe ouvre le jeu avec toutes les armes débloquées, les écus illimités, les points de vie rendus en continu et 13 paliers d'amélioration. `N` passe au décor suivant, `P` au précédent.
+Un second exe ouvre le jeu avec toutes les armes débloquées, les écus illimités, les points de vie rendus en continu et 13 paliers d'amélioration. Une rangée de boutons en haut de l'écran choisit le décor ; `N` et `P` passent au suivant et au précédent.
 
 ```powershell
 blood build zombies.banc.main --release -o build/banc.exe
