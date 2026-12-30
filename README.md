@@ -108,7 +108,7 @@ Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et ajout
 | 9 | Orgue | salve très rapide |
 | 10 | Glas | à sonner (S) : fige tous les noyés |
 
-Une flèche dorée flotte au-dessus des armes que tu peux améliorer. Aux paliers 4 et 8 l'arme change d'aspect : socle doré, puis bannière et lueur.
+Au survol d'une arme, une flèche dorée signale que tu peux payer son amélioration. Aux paliers 4 et 8 l'arme change d'aspect : socle doré, puis bannière et lueur.
 
 Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
 
