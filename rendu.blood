@@ -17,7 +17,7 @@ pub fn set_yaw(mut g: Game) {
 }
 
 pub fn set_pitch(mut g: Game) {
-    g.pitch = std.f32.clamp(g.pitch, 0.3, 1.0472)
+    g.pitch = std.f32.clamp(g.pitch, 0.3, 0.9599)
     let q = std.f32.round(g.pitch / 0.035) * 0.035
     let (sn, cs) = std.f32.sin_cos(q)
     let ky = sn * 0.7071
