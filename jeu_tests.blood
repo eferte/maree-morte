@@ -1,0 +1,329 @@
+namespace zombies
+
+fn bot_build(mut g: Game) {
+    let tries = 0u64
+    while tries < 40u64 {
+        tries = tries + 1u64
+        let n = g.towers.len()
+        let kind = if n % 4u64 == 2u64 { 1u64 } else if n % 5u64 == 4u64 { 2u64 } else { 0u64 }
+        if g.coins < price(g, kind) {
+            if g.coins >= price(g, 0u64) { kind = 0u64 } else { tries = 40u64 }
+        }
+        if tries < 40u64 {
+            let best: i64 = -1i64
+            let bs: f32 = 999.0
+            let opens: Vec<u64> = []
+            for i in 0..g.landings.len() {
+                if g.wopen[i] { opens.push(g.landings[i]) }
+            }
+            let tl = opens[n % opens.len()]
+            let tx = (tl % N).to_f32() + 0.5
+            let ty = (tl / N).to_f32() + 0.5
+            for c in 0..(N * N) {
+                if can_build(g, kind, c) {
+                    let x = (c % N).to_f32() + 0.5
+                    let y = (c / N).to_f32() + 0.5
+                    let dm: f32 = 999.0
+                    for i in 0..g.route.len() {
+                        let l = g.route[i]
+                        let lx = (l % N).to_f32() + 0.5
+                        let ly = (l / N).to_f32() + 0.5
+                        if std.f32.hypot(lx - tx, ly - ty) < 9.0 { dm = std.f32.min(dm, std.f32.hypot(x - lx, y - ly)) }
+                    }
+                    let sc = std.f32.abs(dm - 1.8) + 0.01 * (c % 7u64).to_f32()
+                    if sc < bs {
+                        bs = sc
+                        best = c.to_i64()
+                    }
+                }
+            }
+            if best >= 0i64 {
+                let _ = try_build(mut g, kind, best.to_u64())
+            } else {
+                tries = 40u64
+            }
+        }
+    }
+}
+
+fn fresh() -> Game needs { std.sys.Fs } {
+    let g = Game { rng: std.rand.seeded(5u64) }
+    let mb = read_file("carte.bin")
+    g.loaded = load_map(mut g, mb)
+    g
+}
+
+fn first_site(g: Game, kind: u64) -> u64 {
+    for c in 0..(N * N) {
+        if can_build(g, kind, c) { return c }
+    }
+    0u64
+}
+
+test "tours" {
+    provide { std.sys.Host } {
+        let g = fresh()
+        assert g.loaded
+        let c = first_site(g, 0u64)
+        assert try_build(mut g, 0u64, c)
+        assert g.coins == 240u64
+        assert !try_build(mut g, 0u64, c)
+        upgrade(mut g, 0u64)
+        assert g.towers[0u64].lvl == 2u64
+        assert g.coins == 198u64
+        upgrade(mut g, 0u64)
+        assert g.towers[0u64].lvl == 3u64
+        assert g.coins == 114u64
+        upgrade(mut g, 0u64)
+        assert g.coins == 114u64
+        sell(mut g, 0u64)
+        assert g.towers.len() == 0u64
+        assert g.coins == 114u64 + (60u64 + 42u64 + 84u64) * 6u64 / 10u64
+        assert can_build(g, 0u64, c)
+    }
+}
+
+test "cloche" {
+    provide { std.sys.Host } {
+        let g = fresh()
+        let c = first_site(g, 3u64)
+        assert try_build(mut g, 3u64, c)
+        launch(mut g)
+        let steps = 0u64
+        while g.zombies.len() < 3u64 && steps < 2000u64 {
+            update(mut g, 0.05)
+            steps = steps + 1u64
+        }
+        assert g.zombies.len() >= 3u64
+        let z = g.zombies[0u64]
+        g.towers[0u64].cx = z.x.to_u64()
+        g.towers[0u64].cy = z.y.to_u64()
+        g.towers[0u64].cd = 0.0
+        g.tide = 0.0
+        for j in 0..g.zombies.len() {
+            g.zombies[j].lure = 0.0
+            g.zombies[j].state = Z_WALK
+        }
+        tower_tick(mut g, 0u64, 0.05)
+        assert g.zombies[0u64].lure > 0.0
+        assert g.towers[0u64].cd > 19.0
+    }
+}
+
+test "defaite puis rejouer" {
+    provide { std.sys.Host } {
+        let g = fresh()
+        let steps = 0u64
+        while g.phase != PH_LOST && steps < 60000u64 {
+            if g.phase == PH_BUILD { launch(mut g) }
+            update(mut g, 0.05)
+            steps = steps + 1u64
+        }
+        assert g.phase == PH_LOST
+        assert g.hp <= 0i64
+        let _ = dbg("defaite a la maree ${g.wave + 1u64}, noyes ${g.drowned}")
+        restart(mut g)
+        assert g.phase == PH_BUILD
+        assert g.hp == 20i64
+        assert g.coins == 300u64
+        assert g.zombies.len() == 0u64
+        assert g.wave == 0u64
+    }
+}
+
+test "equilibre" {
+    provide { std.sys.Host } {
+        let g = Game { rng: std.rand.seeded(5u64) }
+        let mb = read_file("carte.bin")
+        g.loaded = load_map(mut g, mb)
+        assert g.loaded
+        assert g.landings.len() == 5u64
+        assert island_ok(g)
+        for w in 0..60u64 {
+            if g.phase == PH_BUILD {
+                bot_build(mut g)
+                launch(mut g)
+                let steps = 0u64
+                while g.phase != PH_BUILD && g.phase != PH_LOST && steps < 8000u64 {
+                    update(mut g, 0.05)
+                    steps = steps + 1u64
+                }
+                if w % 2u64 == 0u64 || g.phase == PH_LOST { let _ = dbg("maree ${w + 1u64} hp ${g.hp} ecus ${g.coins} tours ${g.towers.len()} tues ${g.kills} noyes ${g.drowned} t ${steps / 20u64}s phase ${g.phase}") }
+            }
+        }
+        assert g.phase == PH_LOST
+        assert g.wave >= 5u64
+        assert g.drowned > 0u64
+    }
+}
+
+test "rotation autour du centre et visee" {
+    provide { std.sys.Host } {
+        let g = fresh()
+        g.w = 1200.0
+        g.h = 800.0
+        g.zoom = 14.0
+        g.camx = 600.0
+        g.camy = 400.0 - 56.0 * KY * 14.0
+        let (ax, ay) = scr(g, 28.0, 28.0, 0.0)
+        for k in 0..64u64 {
+            g.yawf = k.to_f32() * DSTEP
+            set_yaw(mut g)
+            let (bx, by) = scr(g, 28.0, 28.0, 0.0)
+            assert std.f32.abs(ax - bx) < 0.01 && std.f32.abs(ay - by) < 0.01
+                        let (sx, sy) = scr(g, 8.5, 12.5, g.tide)
+            g.mx = sx
+            g.my = sy
+            pick_cell(mut g)
+            assert g.hov && g.hx == 8u64 && g.hy == 12u64
+        }
+    }
+}
+
+fn dummy(mut g: Game, x: f32, y: f32) {
+    g.zombies.clear()
+    g.zombies.push(Zombie { kind: 0u64, x, y, ox: 0.0, oy: 0.0, hp: 100000.0, maxhp: 100000.0, state: Z_WALK })
+}
+
+fn run_tower(mut g: Game, secs: f32) {
+    let t: f32 = 0.0
+    while t < secs {
+        for i in 0..g.towers.len() { tower_tick(mut g, i, 0.05) }
+        shots_tick(mut g, 0.05)
+        t = t + 0.05
+    }
+}
+
+test "niveaux" {
+    provide { std.sys.Host } {
+        let g = fresh()
+        assert level(g) == 1u64
+        assert max_lvl(g) == 3u64
+        let c = first_site(g, T_PHARE)
+        assert !try_build(mut g, T_PHARE, c)
+        g.wave = 10u64
+        assert level(g) == 2u64
+        assert max_lvl(g) == 4u64
+        assert unlocked(g, T_PHARE)
+        assert !unlocked(g, T_HERSE)
+        g.wave = 110u64
+        assert unlocked(g, T_GLAS)
+        g.coins = 100000u64
+        assert try_build(mut g, T_ARBALETE, c)
+        for i in 0..20u64 { upgrade(mut g, 0u64) }
+        assert g.towers[0u64].lvl == 14u64
+    }
+}
+
+test "nouvelles armes" {
+    provide { std.sys.Host } {
+        for kind in 4u64..KINDS {
+            let g = fresh()
+            g.wave = 120u64
+            g.coins = 100000u64
+            g.tide = 0.0
+            let c = first_site(g, kind)
+            if !t_low(kind) {
+                for q in 0..(N * N) {
+                    if can_build(g, kind, q) && q % N > 12u64 && q % N < 40u64 { c = q }
+                }
+            }
+            assert try_build(mut g, kind, c)
+            let x = (c % N).to_f32() + 0.5
+            let y = (c / N).to_f32() + 0.5
+            let d = if kind == T_TREBUCHET { 8.0 } else if t_trap(kind) { 0.3 } else { 3.0 }
+            dummy(mut g, x + d, y)
+            if kind == T_RELIQUAIRE {
+                let c2 = first_site(g, T_ARBALETE)
+                for q in 0..(N * N) {
+                    if can_build(g, T_ARBALETE, q) && std.f32.hypot((q % N).to_f32() - x, (q / N).to_f32() - y) < 2.5 { c2 = q }
+                }
+                assert try_build(mut g, T_ARBALETE, c2)
+                run_tower(mut g, 4.0)
+                let with = 100000.0 - g.zombies[0u64].hp
+                g.towers[0u64].kind = T_HERSE
+                g.zombies[0u64].hp = 100000.0
+                g.zombies[0u64].x = x + d
+                run_tower(mut g, 4.0)
+                let without = 100000.0 - g.zombies[0u64].hp
+                let _ = dbg("reliquaire avec ${with.to_u64()} sans ${without.to_u64()}")
+                assert without > 10.0
+                assert with > without * 1.2
+            } else if kind == T_ECLUSE || kind == T_GLAS {
+                ring_bell(mut g, 0u64)
+                let _ = dbg("${t_name(kind)} hp ${g.zombies[0u64].hp.to_u64()} fige ${g.zombies[0u64].root.to_u64()}")
+                if kind == T_GLAS { assert g.zombies[0u64].root > 3.0 } else { assert g.zombies[0u64].hp < 100000.0 }
+                assert g.towers[0u64].cd > 10.0
+            } else {
+                run_tower(mut g, 6.0)
+                let z = g.zombies[0u64]
+                let _ = dbg("${t_name(kind)} degats ${(100000.0 - z.hp).to_u64()} fige ${(z.root * 10.0).to_u64()} feu ${z.burn.to_u64()}")
+                if kind == T_FILET { assert g.towers[0u64].cd > 0.0 } else { assert z.hp < 99990.0 }
+                if kind == T_FEU { assert z.burn > 0.0 }
+            }
+        }
+    }
+}
+
+test "son" {
+    provide { Mci } {
+        for i in 0..NSFX {
+            let r = mci("open \"assets/sons/son_${sfx_name(i)}.wav\" type mpegvideo alias t${i}")
+            let _ = dbg("${sfx_name(i)} ${r}")
+            assert r == 0u32
+        }
+        for i in 0..NMUS {
+            assert mci("open \"assets/sons/air_calme${i}.wav\" type mpegvideo alias tc${i}") == 0u32
+            assert mci("open \"assets/sons/air_assaut${i}.wav\" type mpegvideo alias ta${i}") == 0u32
+            assert mci("setaudio tc${i} volume to 0") == 0u32
+            assert mci("play ta${i} repeat") == 0u32
+            assert mci("stop ta${i}") == 0u32
+        }
+        assert mci("close all") == 0u32
+    }
+}
+
+test "ligne de tir" {
+    provide { std.sys.Host } {
+        let g = fresh()
+        let a = g.decor[0u64]
+        assert !sight(g, a.x - 6.0, a.y, a.x + 6.0, a.y)
+        assert sight(g, a.x - 6.0, a.y + 5.0, a.x + 6.0, a.y + 5.0)
+        assert t_arc(T_BOMBARDE) && !t_arc(T_ARBALETE)
+    }
+}
+
+test "decors" {
+    provide { std.sys.Host } {
+        let g = Game { rng: std.rand.seeded(5u64) }
+        g.maps.push(read_file("carte.bin"))
+        for s in 1..SCENES { g.maps.push(read_file("carte${s}.bin")) }
+        let mb = g.maps[0u64].clone()
+        g.loaded = load_map(mut g, mb)
+        for s in 0..SCENES {
+            restart(mut g)
+            set_scene(mut g, s)
+            assert g.scene == s
+            assert g.landings.len() == 5u64
+            assert island_ok(g)
+            assert g.towers.len() == 0u64
+            let sites = 0u64
+            for c in 0..(N * N) { if can_build(g, 0u64, c) { sites = sites + 1u64 } }
+            for w in 0..8u64 {
+                if g.phase == PH_BUILD {
+                    bot_build(mut g)
+                    launch(mut g)
+                    let steps = 0u64
+                    while g.phase != PH_BUILD && g.phase != PH_LOST && steps < 8000u64 {
+                        update(mut g, 0.05)
+                        steps = steps + 1u64
+                    }
+                }
+            }
+            let _ = dbg("decor ${s} sommet ${g.top} cases ${sites} maree ${g.wave} hp ${g.hp} tours ${g.towers.len()} noyes ${g.drowned}")
+            assert sites > 250u64
+            assert g.wave >= 4u64
+            assert g.drowned > 0u64
+        }
+    }
+}

@@ -1,0 +1,1621 @@
+namespace zombies
+
+pub const N: u64 = 56u64
+pub const NV: u64 = 57u64
+pub const SUB: u64 = 2u64
+pub const FS: u64 = 4u64
+pub const FSF: f32 = 4.0
+pub const FN: u64 = 224u64
+pub const FV: u64 = 225u64
+pub const HIGH: f32 = 4.5
+pub const INF: u32 = 4000000u32
+
+pub const M_ABBAYE: u64 = 4u64
+pub const M_EPAVE: u64 = 11u64
+pub const M_TOUR: u64 = 12u64
+pub const M_SCENE: u64 = 28u64
+pub const SCENES: u64 = 6u64
+pub const SCENE_LEN: u64 = 25u64
+
+pub fn scene_name(s: u64) -> str {
+    match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", _ => "Le village de pêcheurs" }
+}
+pub fn goal_name(s: u64) -> str {
+    match s { 0u64 => "Abbaye", 1u64 => "Chapelle", 2u64 => "Capitainerie", 3u64 => "Grenier à sel", 4u64 => "Donjon", _ => "Halle" }
+}
+pub fn dmesh(g: Game, kind: u64) -> u64 {
+    if g.scene == 0u64 { return kind + 4u64 }
+    let j: u64 = match kind { 0u64 => 0u64, 1u64 => 1u64, 3u64 => 2u64, 5u64 => 3u64, _ => 9u64 }
+    if j == 9u64 { return kind + 4u64 }
+    let m = M_SCENE + (g.scene - 1u64) * 4u64 + j
+    if m < g.meshes.len() && g.meshes[m].tris.len() > 0u64 { m } else { kind + 4u64 }
+}
+pub fn scene_hp(s: u64) -> f32 {
+    match s { 1u64 => 1.13, 2u64 => 0.89, 3u64 => 0.87, 4u64 => 1.03, 5u64 => 0.98, _ => 1.0 }
+}
+pub fn withers(scene: u64, kind: u64) -> bool {
+    if kind < 2u64 || kind > 5u64 { return false }
+    match scene {
+        0u64 => true,
+        1u64 => kind == 3u64,
+        3u64 => kind == 5u64,
+        4u64 => kind == 3u64,
+        _ => false,
+    }
+}
+pub fn split_of(mesh: u64) -> f32 {
+    if mesh == M_ABBAYE { return 0.4 }
+    if mesh == M_ABBAYE + 1u64 { return 2.0 }
+    if mesh >= M_SCENE { return match (mesh - M_SCENE) % 4u64 { 0u64 => 0.6, 1u64 => 2.0, _ => 0.0 } }
+    0.0
+}
+
+pub const PH_BUILD: u64 = 0u64
+pub const PH_EBB: u64 = 1u64
+pub const PH_SLACK: u64 = 2u64
+pub const PH_FLOOD: u64 = 3u64
+pub const PH_CLEAN: u64 = 4u64
+pub const PH_WON: u64 = 5u64
+pub const PH_LOST: u64 = 6u64
+
+pub const Z_EMERGE: u64 = 0u64
+pub const Z_WALK: u64 = 1u64
+pub const Z_DROWN: u64 = 2u64
+pub const Z_DYING: u64 = 3u64
+pub const Z_GONE: u64 = 4u64
+
+pub const T_ARBALETE: u64 = 0u64
+pub const T_BOMBARDE: u64 = 1u64
+pub const T_SALIERE: u64 = 2u64
+pub const T_CLOCHE: u64 = 3u64
+pub const T_PHARE: u64 = 4u64
+pub const T_HERSE: u64 = 5u64
+pub const T_FEU: u64 = 6u64
+pub const T_FILET: u64 = 7u64
+pub const T_TREBUCHET: u64 = 8u64
+pub const T_ECLUSE: u64 = 9u64
+pub const T_RELIQUAIRE: u64 = 10u64
+pub const T_BALISTE: u64 = 11u64
+pub const T_ORGUE: u64 = 12u64
+pub const T_GLAS: u64 = 13u64
+pub const KINDS: u64 = 14u64
+
+@derive(Copy) pub struct Decor { kind: u64, x: f32, y: f32, dir: u64, sc: f32 }
+@derive(Copy) pub struct Zombie {
+    kind: u64, x: f32, y: f32, ox: f32, oy: f32, hp: f32, maxhp: f32,
+    head: f32 = 0.0, anim: f32 = 0.0, state: u64 = 0u64, t: f32 = 0.0,
+    slow: f32 = 0.0, lure: f32 = 0.0, lx: f32 = 0.0, ly: f32 = 0.0, flash: f32 = 0.0,
+    burn: f32 = 0.0, burnd: f32 = 0.0, root: f32 = 0.0,
+}
+@derive(Copy) pub struct Tower { kind: u64, cx: u64, cy: u64, lvl: u64 = 1u64, cd: f32 = 0.0, aim: f32 = 0.0, anim: f32 = 0.0, bx: f32 = 0.0, by: f32 = 0.0, bz: f32 = 0.0 }
+@derive(Copy) pub struct Shot { kind: u64, sx: f32, sy: f32, sz: f32, tx: f32, ty: f32, tz: f32, t: f32, dur: f32, dmg: f32, rad: f32 = 2.0 }
+@derive(Copy) pub struct Part { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, life: f32, max: f32, size: f32, r: f32, g: f32, b: f32 }
+@derive(Copy) pub struct Ring { x: f32, y: f32, t: f32, max: f32, rad: f32 }
+
+pub struct Game {
+    rng: std.rand.Rng
+    meshes: Vec<Mesh> = []
+    sprites: Vec<Sprite> = []
+    hv: Vec<f32> = []
+    nz: Vec<f32> = []
+    hc: Vec<f32> = []
+    fh: Vec<f32> = []
+    fbase: Vec<V3> = []
+    fslope: Vec<f32> = []
+    flit: Vec<f32> = []
+    lit_rot: u64 = 99u64
+    decor: Vec<Decor> = []
+    blocked: Vec<u8> = []
+    dist: Vec<u32> = []
+    landings: Vec<u64> = []
+    wrecks: Vec<u64> = []
+    maps: Vec<Vec<u8>> = []
+    scene: u64 = 0u64
+    top: f32 = 11.0
+    soltex: bool = false
+    dz: f32 = 0.0
+    emd: bool = false
+    em0: u64 = 0u64
+    em1: u64 = 0u64
+    fx: Vec<ui.engine.TriInst> = []
+    solok: Vec<bool> = []
+    root: str = ""
+    moved: bool = false
+    route: Vec<u64> = []
+    wopen: Vec<bool> = []
+    zombies: Vec<Zombie> = []
+    towers: Vec<Tower> = []
+    shots: Vec<Shot> = []
+    parts: Vec<Part> = []
+    rings: Vec<Ring> = []
+    queue: Vec<u64> = []
+    out: Vec<ui.engine.TriInst> = []
+    loaded: bool = false
+    tide: f32 = 4.5
+    phase: u64 = 0u64
+    pt: f32 = 0.0
+    wave: u64 = 0u64
+    spawn_t: f32 = 0.0
+    spawn_iv: f32 = 1.0
+    flow_t: f32 = 0.0
+    coins: u64 = 300u64
+    hp: i64 = 20i64
+    kills: u64 = 0u64
+    drowned: u64 = 0u64
+    time: f32 = 0.0
+    levelup: f32 = 0.0
+    wither: f32 = 0.0
+    pitch: f32 = 0.6155
+    ky: f32 = 0.4082
+    kz: f32 = 0.8165
+    snd: Vec<u64> = []
+    gore: Vec<f32> = []
+    snd_ok: bool = false
+    music: bool = true
+    sounds: bool = true
+    mvol: f32 = 0.0
+    mmix: f32 = 0.0
+    mset: u64 = 0u64
+    mlev: u64 = 7u64
+    slev: u64 = 7u64
+    sset: u64 = 99u64
+    mci: u64 = 0u64
+    mti: u64 = 0u64
+    snd_last: Vec<u64> = []
+    snd_voice: Vec<u64> = []
+    lost_snd: bool = false
+    ltop: u64 = 0u64
+    thumbs: Vec<Vec<ui.engine.TriInst>> = []
+    lvl_note: str = ""
+    lvl_title: str = ""
+    drag: bool = false
+    press: bool = false
+    newscene: bool = false
+    lastx: f32 = 0.0
+    lasty: f32 = 0.0
+    acc: f32 = 0.0
+    yawf: f32 = 0.0
+    ydir: u64 = 0u64
+    phs: f32 = 0.0
+    phc: f32 = 1.0
+    dragged: bool = false
+    dragx: f32 = 0.0
+    speed: f32 = 1.0
+    rot: u64 = 0u64
+    zoom: f32 = 15.0
+    sized: bool = false
+    panx: f32 = 0.0
+    pany: f32 = 0.0
+    camx: f32 = 0.0
+    camy: f32 = 0.0
+    w: f32 = 1500.0
+    h: f32 = 900.0
+    mx: f32 = 0.0
+    my: f32 = 0.0
+    hov: bool = false
+    hx: u64 = 0u64
+    hy: u64 = 0u64
+    pick: i64 = -1i64
+    sel: i64 = -1i64
+    started: bool = false
+    last_ns: u64 = 0u64
+    fps: f32 = 60.0
+    note: str = ""
+    note_t: f32 = 0.0
+    shake: f32 = 0.0
+    ntris: u64 = 0u64
+}
+
+pub fn z_hp(k: u64) -> f32 { match k { 0u64 => 52.0, 1u64 => 30.0, 2u64 => 260.0, _ => 360.0 } }
+pub fn z_speed(k: u64) -> f32 { match k { 0u64 => 1.15, 1u64 => 2.3, 2u64 => 0.65, _ => 0.8 } }
+pub fn z_reward(k: u64) -> u64 { match k { 0u64 => 5u64, 1u64 => 5u64, 2u64 => 16u64, _ => 24u64 } }
+pub fn z_dmg(k: u64) -> i64 { match k { 0u64 => 1i64, 1u64 => 1i64, 2u64 => 3i64, _ => 4i64 } }
+pub fn z_wade(k: u64) -> f32 { match k { 0u64 => 0.35, 1u64 => 0.25, 2u64 => 0.6, _ => 99.0 } }
+pub fn z_scale(k: u64) -> f32 { match k { 0u64 => 1.1, 1u64 => 1.05, 2u64 => 1.15, _ => 1.15 } }
+pub fn z_name(k: u64) -> str { match k { 0u64 => "Noyé", 1u64 => "Coureur", 2u64 => "Bouffi", _ => "Scaphandrier" } }
+
+pub fn t_cost(k: u64) -> u64 {
+    match k {
+        0u64 => 60u64, 1u64 => 130u64, 2u64 => 90u64, 3u64 => 110u64, 4u64 => 220u64, 5u64 => 40u64, 6u64 => 170u64,
+        7u64 => 70u64, 8u64 => 260u64, 9u64 => 300u64, 10u64 => 240u64, 11u64 => 280u64, 12u64 => 320u64, _ => 400u64,
+    }
+}
+pub fn t_range(k: u64) -> f32 {
+    match k {
+        0u64 => 7.5, 1u64 => 7.0, 2u64 => 4.8, 3u64 => 7.5, 4u64 => 11.5, 5u64 => 0.95, 6u64 => 4.6,
+        7u64 => 2.3, 8u64 => 16.0, 9u64 => 7.0, 10u64 => 4.5, 11u64 => 12.0, 12u64 => 7.0, _ => 40.0,
+    }
+}
+pub fn t_name(k: u64) -> str {
+    match k {
+        0u64 => "Arbalète", 1u64 => "Bombarde", 2u64 => "Salière", 3u64 => "Cloche", 4u64 => "Phare", 5u64 => "Herse", 6u64 => "Feu grégeois",
+        7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Écluse", 10u64 => "Reliquaire", 11u64 => "Baliste", 12u64 => "Orgue", _ => "Glas",
+    }
+}
+pub fn t_reach(t: Tower) -> f32 {
+    if t_trap(t.kind) || t.kind == T_RELIQUAIRE || t.kind == T_GLAS { return t_range(t.kind) }
+    t_range(t.kind) * (1.0 + (if t.kind == T_CLOCHE { 0.15 } else { 0.08 }) * std.num.min(t.lvl - 1u64, 6u64).to_f32())
+}
+pub fn t_role(k: u64) -> str {
+    match k {
+        0u64 => "Tir rapide", 1u64 => "Dégâts de zone", 2u64 => "Ralentit", 3u64 => "Appât", 4u64 => "Rayon continu", 5u64 => "Piège", 6u64 => "Feu de zone",
+        7u64 => "Piège", 8u64 => "Siège", 9u64 => "Vague", 10u64 => "Renfort", 11u64 => "Perforant", 12u64 => "Salve", _ => "Fige la baie",
+    }
+}
+pub fn t_stats(k: u64) -> str {
+    match k {
+        0u64 => "21 par tir · 1,4 tir/s · portée 7,5",
+        1u64 => "48 en zone · un tir toutes les 2,6 s · portée 7",
+        2u64 => "Ralentit de moitié · portée 4,8",
+        3u64 => "Sonne seule · attire 5 s · repos 20 s · portée 7,5",
+        4u64 => "70 par seconde · portée 11,5",
+        5u64 => "45 par seconde au contact",
+        6u64 => "16 par seconde, puis brûlure 18/s · portée 4,6",
+        7u64 => "Fige 3 s · se retend en 14 s · rayon 2,3",
+        8u64 => "220 en zone · un tir toutes les 4,5 s · portée 16",
+        9u64 => "380 aux noyés en bas · repos 45 s · rayon 7",
+        10u64 => "+25 % de dégâts à moins de 4,5 cases",
+        11u64 => "140 à toute la file · un tir toutes les 2,2 s · portée 12",
+        12u64 => "12 par tir · 7,7 tirs/s · portée 7",
+        _ => "Fige 4 s tous les noyés · repos 60 s",
+    }
+}
+pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
+pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
+pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET || k == T_ECLUSE }
+pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
+pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_ECLUSE || k == T_GLAS }
+pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 1u64 } else { k - 2u64 } }
+pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
+pub fn max_lvl(g: Game) -> u64 { 2u64 + level(g) }
+pub fn unlocked(g: Game, k: u64) -> bool { level(g) >= t_unlock(k) }
+pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, 9u64 => 45.0, _ => 60.0 } }
+pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) + t_cost(t.kind) * 7u64 / 10u64 * (t.lvl * (t.lvl - 1u64) / 2u64) }
+pub fn t_help(k: u64) -> str {
+    match k {
+        0u64 => "Arbalète — tir rapide sur un noyé à la fois. Bon marché, à poser en nombre.",
+        1u64 => "Bombarde — boulet lent qui frappe tout un groupe. Longue portée, aveugle de près.",
+        2u64 => "Salière — ralentit et ronge tous les noyés proches. Ils restent sous vos tirs, et la mer les rattrape.",
+        3u64 => "Cloche — se pose aussi sur le sable. Elle sonne toute seule dès qu'un noyé approche et l'attire vers elle 5 secondes.",
+        4u64 => "Phare — rayon continu à très longue portée, qui brûle un noyé à la fois.",
+        5u64 => "Herse — piège de pieux posé sur leur chemin, même sur le sable. Blesse tous ceux qui passent dessus.",
+        6u64 => "Feu grégeois — flammes à courte portée. Les noyés touchés continuent de brûler.",
+        7u64 => "Filet — piège posé sur leur chemin. Il se referme sur un groupe et l'immobilise, puis se retend.",
+        8u64 => "Trébuchet — rocher à très longue portée et large impact. Aveugle de près, lent à recharger.",
+        9u64 => "Écluse — se pose sur le sable. Ouvrez-la (clic ou S) : la vague noie les noyés proches restés en bas.",
+        10u64 => "Reliquaire — renforce les dégâts de toutes les tours voisines.",
+        11u64 => "Baliste — carreau géant qui traverse toute une file de noyés.",
+        12u64 => "Orgue — salve continue de petits canons, cadence très rapide.",
+        _ => "Glas — sonnez-le (clic ou S) : tous les noyés de la baie restent figés quelques secondes.",
+    }
+}
+
+pub fn t_up_cost(t: Tower) -> u64 { t_cost(t.kind) * 7u64 / 10u64 * t.lvl }
+pub fn t_mult(t: Tower) -> f32 { 1.0 + 0.4 * (t.lvl - 1u64).to_f32() }
+
+pub fn wave_low(w: u64) -> f32 {
+    match w { 0u64 => 3.3, 1u64 => 2.7, 2u64 => 2.5, 3u64 => 2.0, 4u64 => 1.9, 5u64 => 1.3, 6u64 => 1.2, 7u64 => 0.8, 8u64 => 0.7, _ => 0.1 }
+}
+pub fn wave_slack(w: u64) -> f32 { std.f32.min(22.0 + w.to_f32() * 1.4, 40.0) }
+pub fn wave_coef(w: u64) -> u64 { std.num.min(45u64 + w * 8u64, 120u64) }
+pub fn wave_eff(w: u64) -> f32 {
+    let x = w.to_f32()
+    let m = (w % SCENE_LEN).to_f32()
+    let relief = if w >= SCENE_LEN && m < 12.0 { 13.0 * (1.0 - m / 12.0) } else { 0.0 }
+    if x <= 18.0 { x } else if x <= 23.0 { 18.0 + (x - 18.0) * 0.2 } else { x - 4.0 - relief }
+}
+pub fn wave_count(w0: u64, k: u64) -> u64 {
+    let w = (wave_eff(w0) + 0.5).to_u64()
+    match k {
+        0u64 => 7u64 + w * 3u64,
+        1u64 => if w == 0u64 { 0u64 } else { w * 5u64 / 2u64 },
+        2u64 => if w < 2u64 { 0u64 } else { w - 1u64 },
+        _ => if w < 4u64 { 0u64 } else { w - 3u64 },
+    }
+}
+
+pub fn smooth01(t: f32) -> f32 {
+    let x = std.f32.clamp(t, 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+pub fn hash01(ix: u64, iy: u64, seed: u64) -> f32 {
+    let k = ix + iy * 65536u64 + seed * 4294967296u64
+    (std.rand.splitmix_mix(k) % 65536u64).to_f32() / 65535.0
+}
+
+pub fn vnoise(x: f32, y: f32, seed: u64) -> f32 {
+    let fx = std.f32.floor(x)
+    let fy = std.f32.floor(y)
+    let ix = (fx + 4096.0).to_u64()
+    let iy = (fy + 4096.0).to_u64()
+    let tx = smooth01(x - fx)
+    let ty = smooth01(y - fy)
+    let a = hash01(ix, iy, seed)
+    let b = hash01(ix + 1u64, iy, seed)
+    let c = hash01(ix, iy + 1u64, seed)
+    let d = hash01(ix + 1u64, iy + 1u64, seed)
+    (a + (b - a) * tx) * (1.0 - ty) + (c + (d - c) * tx) * ty
+}
+
+pub fn fbm(x: f32, y: f32, seed: u64) -> f32 {
+    vnoise(x, y, seed) * 0.5 + vnoise(x * 2.13, y * 2.13, seed + 1u64) * 0.3 + vnoise(x * 4.7, y * 4.7, seed + 2u64) * 0.2
+}
+
+pub fn h_at(g: Game, x: f32, y: f32) -> f32 {
+    let fx = std.f32.clamp(x, 0.0, 55.999)
+    let fy = std.f32.clamp(y, 0.0, 55.999)
+    let ix = fx.to_u64()
+    let iy = fy.to_u64()
+    let tx = fx - ix.to_f32()
+    let ty = fy - iy.to_f32()
+    let i = iy * NV + ix
+    (g.hv[i] + (g.hv[i + 1u64] - g.hv[i]) * tx) * (1.0 - ty) + (g.hv[i + NV] + (g.hv[i + NV + 1u64] - g.hv[i + NV]) * tx) * ty
+}
+
+pub fn cell_of(x: f32, y: f32) -> u64 {
+    let cx = std.f32.clamp(x, 0.0, 55.999).to_u64()
+    let cy = std.f32.clamp(y, 0.0, 55.999).to_u64()
+    cy * N + cx
+}
+
+pub fn walkable(g: Game, c: u64, wade: f32) -> bool {
+    let b = g.blocked[c]
+    (b == 0u8 || b >= 3u8) && g.tide - g.hc[c] < wade
+}
+
+fn mark(mut g: Game, x: f32, y: f32, rad: f32, v: u8) {
+    for cy in 0..N {
+        for cx in 0..N {
+            let dx = cx.to_f32() + 0.5 - x
+            let dy = cy.to_f32() + 0.5 - y
+            if dx * dx + dy * dy < rad * rad {
+                let c = cy * N + cx
+                if g.blocked[c] == 0u8 || v == 1u8 { g.blocked[c] = v }
+            }
+        }
+    }
+}
+
+pub fn load_map(mut g: Game, b: [u8]) -> bool {
+    if b.len() < 6u64 + NV * NV * 3u64 + 2u64 { return false }
+    g.hv.clear()
+    g.nz.clear()
+    g.hc.clear()
+    g.decor.clear()
+    g.wrecks.clear()
+    g.landings.clear()
+    g.fh.clear()
+    g.fbase.clear()
+    g.fslope.clear()
+    g.lit_rot = 99u64
+    let at = 6u64
+    for i in 0..(NV * NV) {
+        g.hv.push(i16_at(b, at) / 256.0)
+        at = at + 2u64
+    }
+    for i in 0..(NV * NV) {
+        g.nz.push(b[at].to_f32() / 255.0)
+        at = at + 1u64
+    }
+    for cy in 0..N {
+        for cx in 0..N {
+            let i = cy * NV + cx
+            g.hc.push((g.hv[i] + g.hv[i + 1u64] + g.hv[i + NV] + g.hv[i + NV + 1u64]) * 0.25)
+        }
+    }
+    g.top = g.hv[28u64 * NV + 28u64]
+    g.blocked = Vec.filled<u8>(N * N, 0u8)
+    g.dist = Vec.filled<u32>(N * N * 4u64, INF)
+    let n = u16_at(b, at)
+    at = at + 2u64
+    if b.len() < at + n * 7u64 { return false }
+    for i in 0..n {
+        let kind = b[at].to_u64()
+        let x = i16_at(b, at + 1u64) / 256.0
+        let y = i16_at(b, at + 3u64) / 256.0
+        let dir = (b[at + 5u64].to_u64() + 8u64) / 16u64 % 16u64 * 4u64
+        let sc = b[at + 6u64].to_f32() / 64.0
+        at = at + 7u64
+        let d = match kind {
+            0u64 => Decor { kind, x, y, dir: 0u64, sc: 0.7 },
+            1u64 => Decor { kind, x, y, dir: dir / 16u64 * 16u64, sc: 0.9 * sc },
+            7u64 => Decor { kind, x, y, dir, sc: 0.9 },
+            _ => Decor { kind, x, y, dir, sc: 0.85 * sc },
+        }
+        g.decor.push(d)
+        match kind {
+            0u64 => {
+                mark(mut g, x, y, 3.6, 1u8)
+                for cy in 0..N {
+                    for cx in 0..N {
+                        let dx = cx.to_f32() + 0.5 - x
+                        let dy = cy.to_f32() + 0.5 - y
+                        let c = cy * N + cx
+                        if std.f32.abs(dx) < 3.5 && dy > -4.2 && dy < 6.6 && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                    }
+                }
+            }
+            1u64 => {
+                mark(mut g, x, y, 1.6 * sc, 1u8)
+                let half = 2.0 * sc + 0.7
+                for cy in 0..N {
+                    for cx in 0..N {
+                        let c = cy * N + cx
+                        if std.f32.abs(cx.to_f32() + 0.5 - x) < half && std.f32.abs(cy.to_f32() + 0.5 - y) < half && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                    }
+                }
+            }
+            5u64 => mark(mut g, x, y, 0.5, 3u8),
+            6u64 => mark(mut g, x, y, 0.6 * sc, 1u8),
+            7u64 => {
+                mark(mut g, x, y, 1.8, 3u8)
+                g.wrecks.push(cell_of(x, y))
+            }
+            _ => mark(mut g, x, y, 0.5, 1u8),
+        }
+    }
+    for wi in 0..g.wrecks.len() {
+        let wc = g.wrecks[wi]
+        let wx = (wc % N).to_f32() + 0.5
+        let wy = (wc / N).to_f32() + 0.5
+        let dx = 28.0 - wx
+        let dy = 28.0 - wy
+        let len = std.f32.sqrt(dx * dx + dy * dy)
+        let found = false
+        for s in 0..60u64 {
+            if !found {
+                let r = 8.0 + s.to_f32() * 0.25
+                let x = wx + dx / len * r
+                let y = wy + dy / len * r
+                let c = cell_of(x, y)
+                if g.hc[c] > 4.7 {
+                    found = true
+                    g.landings.push(c)
+                    mark(mut g, x, y, 1.3, 3u8)
+                }
+            }
+        }
+    }
+    build_fine(mut g)
+    preview(mut g)
+    true
+}
+
+fn col3(rgb: u32) -> V3 {
+    let c = ui.Color.from_rgb(rgb, 1.0)
+    V3 { x: c.r, y: c.g, z: c.b }
+}
+
+fn mix3(a: V3, b: V3, t: f32) -> V3 {
+    let k = std.f32.clamp(t, 0.0, 1.0)
+    V3 { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k }
+}
+
+fn band(v: f32, period: f32, half: f32) -> f32 {
+    let f = v / period - std.f32.floor(v / period)
+    1.0 - smooth01((std.f32.abs(f - 0.5) * period - half) / 0.22)
+}
+
+fn ground_fx(scene: u64, x: f32, y: f32, h: f32, slope: f32, n: f32, c: V3) -> V3 {
+    if scene == 0u64 || h < 5.0 || (slope > 0.9 && scene != 1u64) { return c }
+    let flat = smooth01((h - 5.0) / 0.3) * (1.0 - smooth01((slope - 0.5) / 0.4))
+    if scene == 1u64 {
+        let k = std.f32.max(band(x + 0.9, 6.0, 0.5), band(y + 1.0, 6.75, 0.5))
+        return mix3(c, col3(0xcfc7b0u32), k * smooth01((h - 5.0) / 0.3) * (0.8 + 0.2 * n))
+    }
+    if scene == 2u64 {
+        let ix = std.f32.floor(x / 0.75).to_u64()
+        let iy = std.f32.floor(y / 0.75).to_u64()
+        let k = 0.8 + 0.4 * hash01(ix, iy, 31u64)
+        let st = col3(0xb3ab98u32)
+        return mix3(c, V3 { x: st.x * k, y: st.y * k, z: st.z * k }, flat * 0.85)
+    }
+    if scene == 3u64 {
+        if h > 6.4 { return c }
+        let pan = 1.0 - std.f32.max(band(x, 3.5, 0.3), band(y + 0.7, 2.75, 0.3))
+        let ix = std.f32.floor((x - 1.75) / 3.5).to_u64()
+        let iy = std.f32.floor((y - 0.675) / 2.75).to_u64()
+        let t = hash01(ix, iy, 43u64)
+        let water = mix3(col3(0x8fb3beu32), col3(0xeeeee6u32), t)
+        let dyke = mix3(c, col3(0x8f8468u32), 0.6)
+        return mix3(c, mix3(dyke, water, pan), flat * smooth01((6.4 - h) / 0.3))
+    }
+    if scene == 4u64 {
+        let ix = std.f32.floor(x / 1.0).to_u64()
+        let iy = std.f32.floor(y / 1.0).to_u64()
+        let k = smooth01((fbm(x * 0.35, y * 0.35, 51u64) - 0.5) * 6.0)
+        let stone = col3(0xa39d8du32)
+        let kk = 0.88 + 0.24 * hash01(ix, iy, 53u64)
+        return mix3(c, V3 { x: stone.x * kk, y: stone.y * kk, z: stone.z * kk }, k * flat * 0.85)
+    }
+    let lane = std.f32.max(band(y + 3.0, 6.0, 0.5), band(x + 1.5, 11.0, 0.45))
+    mix3(c, col3(0xc7b88cu32), lane * flat * (0.7 + 0.3 * n))
+}
+
+fn build_fine(mut g: Game) {
+    let mud = col3(0x5b5748u32)
+    let wet = col3(0x9a8d6du32)
+    let pal: [u32] = match g.scene {
+        1u64 => [0xcfc5a6u32, 0x8f9468u32, 0x5f8450u32, 0x41663cu32, 0x9d9a90u32],
+        2u64 => [0xd2c6a2u32, 0xa9a48eu32, 0x9b998eu32, 0x85847bu32, 0xbab5a7u32],
+        3u64 => [0xdad5c4u32, 0xc4c1a8u32, 0x93a070u32, 0x778758u32, 0xc9c4b2u32],
+        4u64 => [0xd4c79cu32, 0x92965eu32, 0x688e48u32, 0x4c7036u32, 0xa29c8cu32],
+        5u64 => [0xe0d2a4u32, 0xb6ac74u32, 0x7da650u32, 0x5c8a40u32, 0xc2b79cu32],
+        _ => [0xd9cb9eu32, 0x9aa55au32, 0x6f9d48u32, 0x4c7c38u32, 0xb1aa98u32],
+    }
+    let sand = col3(pal[0u64])
+    let dryg = col3(pal[1u64])
+    let grass_a = col3(pal[2u64])
+    let grass_b = col3(pal[3u64])
+    let rock_a = col3(0x8d8e85u32)
+    let rock_b = col3(0x6a6b64u32)
+    let paved = col3(pal[4u64])
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let x = fx.to_f32() / FSF
+            let y = fy.to_f32() / FSF
+            let detail = (fbm(x * 0.9, y * 0.9, 21u64) - 0.5) * 0.22 + (vnoise(x * 3.7, y * 3.7, 23u64) - 0.5) * 0.05
+            let big = h_at(g, std.f32.min(x, 55.99), std.f32.min(y, 55.99))
+            let r = std.f32.hypot(x - 28.0, y - 28.0)
+            let k = if r < 4.6 { 0.0 } else { 1.0 }
+            g.fh.push(big + detail * k)
+        }
+    }
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let x = fx.to_f32() / FSF
+            let y = fy.to_f32() / FSF
+            let i = fy * FV + fx
+            let x0 = if fx > 0u64 { i - 1u64 } else { i }
+            let x1 = if fx < FV - 1u64 { i + 1u64 } else { i }
+            let y0 = if fy > 0u64 { i - FV } else { i }
+            let y1 = if fy < FV - 1u64 { i + FV } else { i }
+            let gx = (g.fh[x1] - g.fh[x0]) * FSF * 0.5
+            let gy = (g.fh[y1] - g.fh[y0]) * FSF * 0.5
+            let slope = std.f32.sqrt(gx * gx + gy * gy)
+            g.fslope.push(slope)
+            let h = g.fh[i]
+            let n1 = fbm(x * 0.21, y * 0.21, 3u64)
+            let n2 = fbm(x * 1.7, y * 1.7, 9u64)
+            let n3 = fbm(x * 0.55 + 40.0, y * 0.55, 15u64)
+            let hh = h + (n1 - 0.5) * 1.1
+            let c = mud
+            if hh < 1.1 {
+                c = mix3(mud, wet, hh / 1.1 + (n3 - 0.5) * 0.5)
+            } else if hh < 4.75 {
+                c = mix3(wet, sand, (hh - 1.1) / 3.0 + (n3 - 0.5) * 0.4)
+            } else if hh < 5.9 {
+                let t = (hh - 4.75) / 1.15
+                c = if t < 0.5 { mix3(sand, dryg, t * 2.0) } else { mix3(dryg, grass_a, t * 2.0 - 1.0) }
+            } else {
+                c = mix3(grass_a, grass_b, smooth01(n3 * 1.6 - 0.3))
+                c = mix3(c, dryg, std.f32.max(0.0, n1 - 0.62) * 1.6)
+            }
+            if h < 3.5 {
+                let rip = std.f32.sin((x * 0.8 + y * 1.9) * 2.6 + n1 * 14.0)
+                let kr = 1.0 + 0.05 * rip * smooth01((3.5 - h) * 2.0)
+                c = V3 { x: c.x * kr, y: c.y * kr, z: c.z * kr }
+            }
+            c = ground_fx(g.scene, x, y, h, slope, n2, c)
+            let rk = smooth01((slope - 1.05) / 0.5)
+            c = mix3(c, mix3(rock_a, rock_b, n2), rk * (if h > 3.9 { 1.0 } else { 0.45 }))
+            let rr = std.f32.hypot(x - 28.0, y - 28.0)
+            c = mix3(c, paved, smooth01((4.9 - rr) / 0.8) * (0.75 + 0.25 * n2))
+            let kb = 0.86 + 0.2 * n2 + 0.16 * vnoise(x * 5.3, y * 5.3, 27u64)
+            g.fbase.push(V3 { x: c.x * kb, y: c.y * kb, z: c.z * kb })
+        }
+    }
+    g.flit = Vec.filled<f32>(FV * FV, 1.0)
+}
+
+pub fn relight(mut g: Game) {
+    if g.lit_rot == g.ydir { return }
+    g.lit_rot = g.ydir
+    let (ys, yc) = std.f32.sin_cos(g.ydir.to_f32() * DSTEP)
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let i = fy * FV + fx
+            let x0 = if fx > 0u64 { i - 1u64 } else { i }
+            let x1 = if fx < FV - 1u64 { i + 1u64 } else { i }
+            let y0 = if fy > 0u64 { i - FV } else { i }
+            let y1 = if fy < FV - 1u64 { i + FV } else { i }
+            let nx = -(g.fh[x1] - g.fh[x0]) * FSF * 0.5
+            let ny = -(g.fh[y1] - g.fh[y0]) * FSF * 0.5
+            let nzz: f32 = 1.0
+            let (u, v) = (nx * yc + ny * ys, ny * yc - nx * ys)
+            let len = std.f32.sqrt(u * u + v * v + nzz * nzz)
+            let l = std.f32.max(0.0, (u * 0.25 + v * 0.62 + nzz * 0.74) / len)
+            g.flit[i] = 0.34 + 0.9 * l
+        }
+    }
+}
+
+fn heap_push(mut h: Vec<u64>, v: u64) {
+    h.push(v)
+    let i = h.len() - 1u64
+    while i > 0u64 {
+        let p = (i - 1u64) / 2u64
+        if h[p] > h[i] {
+            let t = h[p]
+            h[p] = h[i]
+            h[i] = t
+            i = p
+        } else {
+            i = 0u64
+        }
+    }
+}
+
+fn heap_pop(mut h: Vec<u64>) -> u64 {
+    let top = h[0u64]
+    let n = h.len() - 1u64
+    let last = h[n]
+    h.truncate(n)
+    if n > 0u64 {
+        h[0u64] = last
+        let i = 0u64
+        let go = true
+        while go {
+            let l = i * 2u64 + 1u64
+            let r = l + 1u64
+            let m = i
+            if l < n && h[l] < h[m] { m = l }
+            if r < n && h[r] < h[m] { m = r }
+            if m == i {
+                go = false
+            } else {
+                let t = h[m]
+                h[m] = h[i]
+                h[i] = t
+                i = m
+            }
+        }
+    }
+    top
+}
+
+pub fn nb(c: u64, k: u64) -> i64 {
+    let dx: [i64; 8] = [1i64, -1i64, 0i64, 0i64, 1i64, 1i64, -1i64, -1i64]
+    let dy: [i64; 8] = [0i64, 0i64, 1i64, -1i64, 1i64, -1i64, 1i64, -1i64]
+    let x = (c % N).to_i64() + dx[k]
+    let y = (c / N).to_i64() + dy[k]
+    if x < 0i64 || y < 0i64 || x >= 56i64 || y >= 56i64 { -1i64 } else { y * 56i64 + x }
+}
+
+pub fn step_ok(g: Game, c: u64, k: u64, wade: f32) -> i64 {
+    let n = nb(c, k)
+    if n < 0i64 { return -1i64 }
+    if !walkable(g, n.to_u64(), wade) { return -1i64 }
+    if k >= 4u64 {
+        let nx = (n.to_u64() % N)
+        let ny = (n.to_u64() / N)
+        let a = (c / N) * N + nx
+        let b = ny * N + (c % N)
+        if !walkable(g, a, wade) || !walkable(g, b, wade) { return -1i64 }
+    }
+    n
+}
+
+pub fn is_goal(c: u64) -> bool {
+    let dx = (c % N).to_f32() + 0.5 - 28.0
+    let dy = (c / N).to_f32() + 0.5 - 28.0
+    let d2 = dx * dx + dy * dy
+    d2 >= 3.6 * 3.6 && d2 < 4.5 * 4.5
+}
+
+pub fn flow(mut g: Game) {
+    for k in 0..4u64 {
+        let wade = z_wade(k)
+        let base = k * N * N
+        for c in 0..(N * N) { g.dist[base + c] = INF }
+        let heap: Vec<u64> = []
+        for c in 0..(N * N) {
+            if is_goal(c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+                g.dist[base + c] = 0u32
+                heap_push(mut heap, c)
+            }
+        }
+        while heap.len() > 0u64 {
+            let top = heap_pop(mut heap)
+            let d = top / 65536u64
+            let c = top % 65536u64
+            if d.to_u32() <= g.dist[base + c] {
+                for j in 0..8u64 {
+                    let n = step_ok(g, c, j, wade)
+                    if n >= 0i64 {
+                        let nc = n.to_u64()
+                        let wet = g.tide - g.hc[nc] > 0.05
+                        let step = (if j < 4u64 { 10u64 } else { 14u64 }) * (if wet { 2u64 } else { 1u64 })
+                        let nd = d + step
+                        if nd.to_u32() < g.dist[base + nc] {
+                            g.dist[base + nc] = nd.to_u32()
+                            heap_push(mut heap, nd * 65536u64 + nc)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn preview(mut g: Game) {
+    let keep = g.tide
+    g.tide = wave_low(g.wave)
+    flow(mut g)
+    g.route.clear()
+    g.wopen.clear()
+    for i in 0..g.wrecks.len() {
+        let c = g.wrecks[i]
+        let open = g.dist[c] < INF
+        g.wopen.push(open)
+        if open {
+            let cur = c
+            let steps = 0u64
+            while g.dist[cur] > 0u32 && steps < 200u64 {
+                g.route.push(cur)
+                let best = g.dist[cur]
+                let nxt = cur
+                for j in 0..8u64 {
+                    let n = step_ok(g, cur, j, 0.35)
+                    if n >= 0i64 {
+                        if g.dist[n.to_u64()] < best {
+                            best = g.dist[n.to_u64()]
+                            nxt = n.to_u64()
+                        }
+                    }
+                }
+                if nxt == cur {
+                    steps = 200u64
+                } else {
+                    cur = nxt
+                    steps = steps + 1u64
+                }
+            }
+        }
+    }
+    g.tide = keep
+    flow(mut g)
+}
+
+pub fn island_ok(g: Game) -> bool {
+    let seen: Vec<u8> = Vec.filled<u8>(N * N, 0u8)
+    let q: Vec<u64> = []
+    for c in 0..(N * N) {
+        if is_goal(c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+            seen[c] = 1u8
+            q.push(c)
+        }
+    }
+    let head = 0u64
+    while head < q.len() {
+        let c = q[head]
+        head = head + 1u64
+        for j in 0..8u64 {
+            let n = nb(c, j)
+            if n >= 0i64 {
+                let nc = n.to_u64()
+                let b = g.blocked[nc]
+                let ok = (b == 0u8 || b >= 3u8) && g.hc[nc] > 4.0
+                let diag_ok = if j >= 4u64 {
+                    let a = (c / N) * N + nc % N
+                    let bb = (nc / N) * N + c % N
+                    (g.blocked[a] == 0u8 || g.blocked[a] >= 3u8) && (g.blocked[bb] == 0u8 || g.blocked[bb] >= 3u8)
+                } else { true }
+                if ok && diag_ok && seen[nc] == 0u8 {
+                    seen[nc] = 1u8
+                    q.push(nc)
+                }
+            }
+        }
+    }
+    let all = true
+    for i in 0..g.landings.len() {
+        if seen[g.landings[i]] == 0u8 { all = false }
+    }
+    all
+}
+
+pub fn sfx(mut g: Game, id: u64) {
+    if g.snd.len() < 48u64 { g.snd.push(id) }
+}
+
+pub fn say(mut g: Game, s: str) {
+    g.note = s.clone()
+    g.note_t = 3.5
+}
+
+pub fn can_build(g: Game, kind: u64, c: u64) -> bool {
+    if g.blocked[c] != 0u8 { return false }
+    if g.tide - g.hc[c] > 0.02 { return false }
+    if !t_low(kind) && g.hc[c] < HIGH + 0.1 { return false }
+    true
+}
+
+pub fn why_not(g: Game, kind: u64, c: u64) -> str {
+    let b = g.blocked[c]
+    if b == 2u8 || b == 4u8 { return "Case déjà occupée par une tour" }
+    if b == 1u8 { return "Case occupée par un bâtiment, un arbre ou un rocher" }
+    if b == 3u8 { return "Trop près d'un bâtiment ou d'une épave" }
+    if g.tide - g.hc[c] > 0.02 { return "Case sous l'eau" }
+    "Trop bas : la pleine mer couvre cette case. Cloche, herse, filet et écluse tiennent sur l'estran"
+}
+
+pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
+    if !unlocked(g, kind) {
+        say(mut g, "${t_name(kind)} : se débloque au niveau ${t_unlock(kind)}")
+        return false
+    }
+    if g.coins < price(g, kind) {
+        say(mut g, "${t_name(kind)} : il manque ${price(g, kind) - g.coins} écus")
+        return false
+    }
+    if !can_build(g, kind, c) {
+        say(mut g, why_not(g, kind, c))
+        return false
+    }
+    if t_low(kind) {
+        g.blocked[c] = 4u8
+    } else {
+        g.blocked[c] = 2u8
+        if !island_ok(g) {
+            g.blocked[c] = 0u8
+            say(mut g, "Impossible : il faut laisser un passage vers l'abbaye")
+            return false
+        }
+    }
+    g.coins = g.coins - price(g, kind)
+    g.towers.push(Tower { kind, cx: c % N, cy: c / N })
+    sfx(mut g, 5u64)
+    if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
+    burst(mut g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5, g.hc[c] + 0.3, 10u64, 0.55, 0.5, 0.4, 0.35)
+    if g.coins < price(g, kind) { g.pick = -1i64 }
+    true
+}
+
+pub fn sell(mut g: Game, i: u64) {
+    if i >= g.towers.len() { return }
+    let t = g.towers[i]
+    let refund = t_paid(t) * 6u64 / 10u64
+    g.coins = g.coins + refund
+    sfx(mut g, 6u64)
+    g.blocked[t.cy * N + t.cx] = 0u8
+    let last = g.towers.len() - 1u64
+    g.towers[i] = g.towers[last]
+    g.towers.truncate(last)
+    g.sel = -1i64
+    if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
+}
+
+pub fn upgrade(mut g: Game, i: u64) {
+    if i >= g.towers.len() { return }
+    let t = g.towers[i]
+    if t.lvl >= max_lvl(g) {
+        say(mut g, "Palier ${t.lvl} : le maximum au niveau ${level(g)}. Le niveau suivant en ajoute un")
+        return
+    }
+    let cost = t_up_cost(t)
+    if g.coins < cost {
+        say(mut g, "Amélioration : il manque ${cost - g.coins} écus")
+        return
+    }
+    g.coins = g.coins - cost
+    g.towers[i].lvl = t.lvl + 1u64
+    sfx(mut g, 7u64)
+    burst(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 2.5, 14u64, 0.9, 0.75, 0.3, 0.3)
+}
+
+pub fn ring_bell(mut g: Game, i: u64) {
+    if i >= g.towers.len() { return }
+    let t = g.towers[i]
+    if !t_active(t.kind) { return }
+    if g.tide - g.hc[t.cy * N + t.cx] > 0.3 {
+        say(mut g, "Sous l'eau : attendez la basse mer")
+        return
+    }
+    if t.cd > 0.0 {
+        say(mut g, "${t_name(t.kind)} : encore ${t.cd.to_u64() + 1u64} s de repos")
+        return
+    }
+    if t.kind == T_ECLUSE {
+        let ex = t.cx.to_f32() + 0.5
+        let ey = t.cy.to_f32() + 0.5
+        let er = t_reach(t)
+        g.towers[i].cd = t_act_cd(T_ECLUSE)
+        g.towers[i].anim = 1.6
+        g.rings.push(Ring { x: ex, y: ey, t: 0.0, max: 1.2, rad: er })
+        g.rings.push(Ring { x: ex, y: ey, t: -0.25, max: 1.2, rad: er })
+        g.shake = 0.3
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if std.f32.hypot(z.x - ex, z.y - ey) < er && h_at(g, z.x, z.y) < HIGH {
+                burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 0.4, 8u64, 0.75, 0.9, 0.97, 0.35)
+                hurt(mut g, j, 380.0 * t_mult(t) * (if z.kind == 3u64 { 0.3 } else { 1.0 }))
+            }
+        }
+        say(mut g, "L'écluse s'ouvre !")
+        sfx(mut g, 18u64)
+        return
+    }
+    if t.kind == T_GLAS {
+        g.towers[i].cd = t_act_cd(T_GLAS)
+        g.towers[i].anim = 2.0
+        let gx = t.cx.to_f32() + 0.5
+        let gy = t.cy.to_f32() + 0.5
+        g.rings.push(Ring { x: gx, y: gy, t: 0.0, max: 2.2, rad: 30.0 })
+        g.rings.push(Ring { x: gx, y: gy, t: -0.5, max: 2.2, rad: 30.0 })
+        g.shake = 0.4
+        for j in 0..g.zombies.len() {
+            if g.zombies[j].state == Z_WALK || g.zombies[j].state == Z_EMERGE { g.zombies[j].root = 4.0 + 0.5 * (t.lvl - 1u64).to_f32() }
+        }
+        say(mut g, "Le glas fige la baie")
+        sfx(mut g, 19u64)
+        return
+    }
+    let bx = t.cx.to_f32() + 0.5
+    let by = t.cy.to_f32() + 0.5
+    let rad = t_reach(t)
+    g.towers[i].cd = t_act_cd(T_CLOCHE)
+    sfx(mut g, 4u64)
+    g.towers[i].anim = 1.6
+    g.rings.push(Ring { x: bx, y: by, t: 0.0, max: 1.4, rad })
+    g.rings.push(Ring { x: bx, y: by, t: -0.35, max: 1.4, rad })
+    for j in 0..g.zombies.len() {
+        let z = g.zombies[j]
+        let dx = z.x - bx
+        let dy = z.y - by
+        if dx * dx + dy * dy < rad * rad && (z.state == Z_WALK || z.state == Z_EMERGE) {
+            g.zombies[j].lure = 5.0 + 0.5 * std.num.min(t.lvl - 1u64, 6u64).to_f32()
+            g.zombies[j].lx = bx
+            g.zombies[j].ly = by
+        }
+    }
+}
+
+pub fn burst(mut g: Game, x: f32, y: f32, z: f32, n: u64, r: f32, gg: f32, b: f32, size: f32) {
+    for i in 0..n {
+        if g.parts.len() < 700u64 {
+            let a = g.rng.range_f32(0.0, 6.283)
+            let sp = g.rng.range_f32(0.4, 2.2)
+            let k = g.rng.range_f32(0.75, 1.15)
+            g.parts.push(Part {
+                x, y, z, vx: std.f32.cos(a) * sp, vy: std.f32.sin(a) * sp, vz: g.rng.range_f32(1.0, 3.6),
+                life: 0.0, max: g.rng.range_f32(0.35, 0.8), size: size * g.rng.range_f32(0.6, 1.2), r: r * k, g: gg * k, b: b * k,
+            })
+        }
+    }
+}
+
+pub fn build_time(g: Game) -> f32 { if g.newscene { 120.0 } else if g.wave == 0u64 { 60.0 } else { 40.0 } }
+
+pub fn launch(mut g: Game) {
+    if g.phase != PH_BUILD { return }
+    g.phase = PH_EBB
+    g.newscene = false
+    sfx(mut g, 12u64)
+    g.pt = 0.0
+    g.queue.clear()
+    for k in 0..4u64 {
+        for i in 0..wave_count(g.wave, k) { g.queue.push(k) }
+    }
+    let n = g.queue.len()
+    for i in 0..n {
+        let j = i + g.rng.below(n - i)
+        let t = g.queue[i]
+        g.queue[i] = g.queue[j]
+        g.queue[j] = t
+    }
+    g.spawn_iv = (14.0 + wave_slack(g.wave) - 12.0) / std.f32.max(1.0, n.to_f32())
+    g.spawn_t = 5.0
+    say(mut g, "La mer se retire… coefficient ${wave_coef(g.wave)}")
+}
+
+pub fn set_scene(mut g: Game, s: u64) {
+    if s >= g.maps.len() || s == g.scene { return }
+    for i in 0..g.towers.len() { g.coins = g.coins + t_paid(g.towers[i]) }
+    g.towers.clear()
+    g.shots.clear()
+    g.gore.clear()
+    g.parts.clear()
+    g.rings.clear()
+    g.sel = -1i64
+    g.pick = -1i64
+    let prev = g.scene
+    g.scene = s
+    let mb = g.maps[s].clone()
+    if !load_map(mut g, mb) {
+        g.scene = prev
+        let pb = g.maps[prev].clone()
+        load_map(mut g, pb)
+    }
+    flow(mut g)
+    preview(mut g)
+    g.hp = 20i64
+    g.levelup = 9.0
+    g.newscene = true
+    g.lvl_title = scene_name(s)
+    g.lvl_note = "Nouveau décor. Tes tours sont revendues au prix payé. Tu retrouves tous tes points de vie et deux minutes pour rebâtir. Les noyés reviennent moins forts."
+}
+
+pub fn restart(mut g: Game) {
+    if g.scene != 0u64 { set_scene(mut g, 0u64) }
+    g.newscene = false
+    g.levelup = 0.0
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        g.blocked[t.cy * N + t.cx] = 0u8
+    }
+    g.towers.clear()
+    g.zombies.clear()
+    g.gore.clear()
+    g.shots.clear()
+    g.parts.clear()
+    g.rings.clear()
+    g.queue.clear()
+    g.tide = HIGH
+    g.phase = PH_BUILD
+    g.pt = 0.0
+    g.wave = 0u64
+    g.coins = 300u64
+    g.hp = 20i64
+    g.kills = 0u64
+    g.drowned = 0u64
+    g.sel = -1i64
+    g.pick = -1i64
+    preview(mut g)
+}
+
+fn hurt(mut g: Game, i: u64, d: f32) {
+    let z = g.zombies[i]
+    if z.state != Z_WALK && z.state != Z_EMERGE { return }
+    let hp = z.hp - d
+    g.zombies[i].hp = hp
+    g.zombies[i].flash = 0.12
+    if d >= 5.0 { burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.1, 3u64, 0.62, 0.04, 0.05, 0.2) }
+    if hp <= 0.0 {
+        g.zombies[i].state = Z_DYING
+        g.zombies[i].t = 0.55
+        g.coins = g.coins + z_reward(z.kind)
+        g.kills = g.kills + 1u64
+        sfx(mut g, 9u64)
+        burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.0, 6u64, 0.25, 0.42, 0.2, 0.3)
+        burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.0, 12u64, 0.6, 0.03, 0.05, 0.28)
+        if g.gore.len() < N * N {
+            for q in 0..(N * N) { g.gore.push(0.0) }
+        }
+        let gc = std.num.min(z.y.to_u64(), N - 1u64) * N + std.num.min(z.x.to_u64(), N - 1u64)
+        g.gore[gc] = std.f32.min(1.0, g.gore[gc] + 0.55)
+    }
+}
+
+fn wrap_pi(a: f32) -> f32 {
+    let x = a
+    while x > 3.14159 { x = x - 6.28318 }
+    while x < -3.14159 { x = x + 6.28318 }
+    x
+}
+
+fn spawn(mut g: Game) {
+    if g.queue.len() == 0u64 { return }
+    let kind = g.queue[g.queue.len() - 1u64]
+    let ok: Vec<u64> = []
+    for i in 0..g.wrecks.len() {
+        if g.dist[kind * N * N + g.wrecks[i]] < INF { ok.push(g.wrecks[i]) }
+    }
+    if ok.len() == 0u64 {
+        g.spawn_t = 0.5
+        return
+    }
+    g.queue.truncate(g.queue.len() - 1u64)
+    let wc = ok[g.rng.below(ok.len())]
+    let x = (wc % N).to_f32() + 0.5 + g.rng.range_f32(-0.9, 0.9)
+    let y = (wc / N).to_f32() + 0.5 + g.rng.range_f32(-0.9, 0.9)
+    let we = wave_eff(g.wave)
+    let hp = z_hp(kind) * scene_hp(g.scene) * (1.0 + 0.16 * we) * std.f32.exp(0.075 * std.f32.max(0.0, we - 8.0))
+    g.zombies.push(Zombie {
+        kind, x, y, ox: g.rng.range_f32(-0.3, 0.3), oy: g.rng.range_f32(-0.3, 0.3), hp, maxhp: hp,
+        head: std.f32.atan2(28.0 - y, 28.0 - x), anim: g.rng.range_f32(0.0, 1.0), state: Z_EMERGE, t: 1.1,
+    })
+    g.spawn_t = g.spawn_iv * g.rng.range_f32(0.6, 1.4)
+}
+
+fn move_zombie(mut g: Game, i: u64, dt: f32) {
+    let z: Zombie = g.zombies[i]
+    let kind = z.kind
+    let wade = z_wade(kind)
+    z.flash = std.f32.max(0.0, z.flash - dt)
+    z.slow = std.f32.max(0.0, z.slow - dt * 1.5)
+    z.root = std.f32.max(0.0, z.root - dt)
+    if z.state == Z_EMERGE {
+        z.t = z.t - dt
+        if z.t <= 0.0 { z.state = Z_WALK }
+        g.zombies[i] = z
+        return
+    }
+    if z.state == Z_DROWN || z.state == Z_DYING {
+        z.t = z.t - dt
+        if z.state == Z_DROWN {
+            z.x = z.x + std.f32.cos(z.head + 1.5) * dt * 0.5
+            z.head = z.head + dt * 1.3
+        }
+        if z.t <= 0.0 { z.state = Z_GONE }
+        g.zombies[i] = z
+        return
+    }
+    let c = cell_of(z.x, z.y)
+    let depth = g.tide - h_at(g, z.x, z.y)
+    if depth > wade + 0.3 {
+        z.state = Z_DROWN
+        z.t = 1.8
+        g.zombies[i] = z
+        g.coins = g.coins + z_reward(kind)
+        g.drowned = g.drowned + 1u64
+        burst(mut g, z.x, z.y, g.tide + 0.1, 10u64, 0.75, 0.9, 0.95, 0.3)
+        return
+    }
+    let tx = z.x
+    let ty = z.y
+    let moving = false
+    if z.lure > 0.0 {
+        z.lure = z.lure - dt
+        let dx = z.lx - z.x
+        let dy = z.ly - z.y
+        if dx * dx + dy * dy > 1.6 {
+            let best = dx * dx + dy * dy
+            for j in 0..8u64 {
+                let n = step_ok(g, c, j, wade)
+                if n >= 0i64 {
+                    let nx = (n.to_u64() % N).to_f32() + 0.5
+                    let ny = (n.to_u64() / N).to_f32() + 0.5
+                    let d2 = (z.lx - nx) * (z.lx - nx) + (z.ly - ny) * (z.ly - ny)
+                    if d2 < best {
+                        best = d2
+                        tx = nx + z.ox
+                        ty = ny + z.oy
+                        moving = true
+                    }
+                }
+            }
+        }
+    } else {
+        let d = g.dist[kind * N * N + c]
+        if d == 0u32 {
+            g.hp = g.hp - z_dmg(kind)
+            sfx(mut g, 10u64)
+            g.shake = 0.35
+            z.state = Z_GONE
+            g.zombies[i] = z
+            burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.2, 14u64, 0.8, 0.15, 0.1, 0.35)
+            return
+        }
+        if d < INF {
+            let best = d
+            for j in 0..8u64 {
+                let n = step_ok(g, c, j, wade)
+                if n >= 0i64 {
+                    let nd = g.dist[kind * N * N + n.to_u64()]
+                    if nd < best {
+                        best = nd
+                        tx = (n.to_u64() % N).to_f32() + 0.5 + z.ox
+                        ty = (n.to_u64() / N).to_f32() + 0.5 + z.oy
+                        moving = true
+                    }
+                }
+            }
+        } else {
+            let best = g.hc[c] + 0.05
+            for j in 0..8u64 {
+                let n = nb(c, j)
+                if n >= 0i64 {
+                    let nc = n.to_u64()
+                    if (g.blocked[nc] == 0u8 || g.blocked[nc] >= 3u8) && g.hc[nc] > best {
+                        best = g.hc[nc]
+                        tx = (nc % N).to_f32() + 0.5 + z.ox
+                        ty = (nc / N).to_f32() + 0.5 + z.oy
+                        moving = true
+                    }
+                }
+            }
+        }
+    }
+    if moving {
+        let dx = tx - z.x
+        let dy = ty - z.y
+        let len = std.f32.sqrt(dx * dx + dy * dy)
+        if len > 0.02 {
+            let sp = z_speed(kind) * (if depth > 0.05 { 0.6 } else { 1.0 }) * (1.0 - 0.55 * std.f32.min(1.0, z.slow)) * (if z.root > 0.0 { 0.0 } else { 1.0 })
+            let stepl = std.f32.min(len, sp * dt)
+            z.x = z.x + dx / len * stepl
+            z.y = z.y + dy / len * stepl
+            let want = std.f32.atan2(dy, dx)
+            z.head = z.head + wrap_pi(want - z.head) * std.f32.min(1.0, dt * 7.0)
+            z.anim = z.anim + dt * sp * (if kind == 1u64 { 0.75 } else { 1.05 })
+        }
+    } else {
+        z.anim = z.anim + dt * 0.25
+    }
+    g.zombies[i] = z
+}
+
+pub fn t_arc(k: u64) -> bool { k == T_BOMBARDE || k == T_TREBUCHET }
+
+pub fn sight(g: Game, x: f32, y: f32, tx: f32, ty: f32) -> bool {
+    let dx = tx - x
+    let dy = ty - y
+    let l2 = dx * dx + dy * dy
+    if l2 < 0.01 { return true }
+    for i in 0..g.decor.len() {
+        let d = g.decor[i]
+        if d.kind <= 1u64 {
+            let r: f32 = if d.kind == 0u64 { 3.0 } else { 1.5 * d.sc }
+            let ox = d.x - x
+            let oy = d.y - y
+            if ox * ox + oy * oy > r * r && (d.x - tx) * (d.x - tx) + (d.y - ty) * (d.y - ty) > r * r {
+                let k = std.f32.clamp((ox * dx + oy * dy) / l2, 0.0, 1.0)
+                let px = ox - dx * k
+                let py = oy - dy * k
+                if px * px + py * py < r * r { return false }
+            }
+        }
+    }
+    true
+}
+
+fn tower_tick(mut g: Game, i: u64, dt: f32) {
+    let t: Tower = g.towers[i]
+    t.cd = std.f32.max(0.0, t.cd - dt)
+    t.anim = std.f32.max(0.0, t.anim - dt)
+    let x = t.cx.to_f32() + 0.5
+    let y = t.cy.to_f32() + 0.5
+    let th = g.hc[t.cy * N + t.cx]
+    let mult = t_mult(t)
+    if t_active(t.kind) || t.kind == T_RELIQUAIRE || g.tide - th > 0.3 {
+        g.towers[i] = t
+        if t.kind == T_CLOCHE && t.cd <= 0.0 && g.tide - th <= 0.3 {
+            let r = t_reach(t)
+            let any = false
+            for j in 0..g.zombies.len() {
+                let z = g.zombies[j]
+                if z.state == Z_WALK && z.lure <= 0.0 && std.f32.hypot(z.x - x, z.y - y) < r { any = true }
+            }
+            if any { ring_bell(mut g, i) }
+        }
+        return
+    }
+    for r in 0..g.towers.len() {
+        let o = g.towers[r]
+        if o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - t.cx.to_f32(), o.cy.to_f32() - t.cy.to_f32()) < t_range(T_RELIQUAIRE) {
+            mult = mult * (1.0 + 0.25 + 0.08 * (o.lvl - 1u64).to_f32())
+        }
+    }
+    mult = std.f32.min(mult, t_mult(t) * 2.5)
+    let base = t_reach(t)
+    if t.kind == T_HERSE {
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < 0.95 {
+                hurt(mut g, j, 45.0 * mult * dt)
+                sfx(mut g, 24u64)
+                if g.rng.range_f32(0.0, 1.0) < dt * 6.0 { burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 0.5, 2u64, 0.62, 0.04, 0.05, 0.2) }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_FILET {
+        if t.cd <= 0.0 {
+            let trig = false
+            for j in 0..g.zombies.len() {
+                let z = g.zombies[j]
+                if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < 1.2 { trig = true }
+            }
+            if trig {
+                t.cd = 14.0
+                sfx(mut g, 17u64)
+                t.anim = 3.0
+                g.rings.push(Ring { x, y, t: 0.0, max: 0.6, rad: base })
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base { g.zombies[j].root = 3.0 + 0.5 * (t.lvl - 1u64).to_f32() }
+                }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_FEU {
+        let any = false
+        let ax: f32 = 0.0
+        let ay: f32 = 0.0
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base && sight(g, x, y, z.x, z.y) {
+                g.zombies[j].burn = 3.0
+                g.zombies[j].burnd = 18.0 * mult
+                any = true
+                ax = z.x
+                ay = z.y
+                hurt(mut g, j, 16.0 * mult * dt)
+            }
+        }
+        if any {
+            t.aim = std.f32.atan2(ay - y, ax - x)
+            if t.cd <= 0.0 {
+                t.cd = 0.05
+                sfx(mut g, 16u64)
+                let d = g.rng.range_f32(0.3, 1.0)
+                if g.parts.len() < 700u64 {
+                    g.parts.push(Part {
+                        x: x + (ax - x) * d + g.rng.range_f32(-0.4, 0.4), y: y + (ay - y) * d + g.rng.range_f32(-0.4, 0.4), z: th + 2.0 * (1.0 - d) + 0.4,
+                        vx: 0.0, vy: 0.0, vz: 1.2, life: 0.0, max: 0.45, size: 0.3, r: 1.0, g: g.rng.range_f32(0.35, 0.75), b: 0.1,
+                    })
+                }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_SALIERE {
+        let any = false
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if z.state == Z_WALK {
+                let dx = z.x - x
+                let dy = z.y - y
+                if dx * dx + dy * dy < base * base {
+                    g.zombies[j].slow = 1.0
+                    any = true
+                    hurt(mut g, j, 5.0 * mult * dt)
+                }
+            }
+        }
+        if any && t.cd <= 0.0 {
+            t.cd = 0.12
+            let a = g.rng.range_f32(0.0, 6.283)
+            let r = g.rng.range_f32(0.5, base)
+            if g.parts.len() < 700u64 {
+                g.parts.push(Part {
+                    x: x + std.f32.cos(a) * r, y: y + std.f32.sin(a) * r, z: th + 2.6, vx: 0.0, vy: 0.0, vz: -1.5,
+                    life: 0.0, max: 0.9, size: 0.16, r: 0.95, g: 0.95, b: 0.9,
+                })
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    let best: i64 = -1i64
+    let bestd: u32 = INF
+    for j in 0..g.zombies.len() {
+        let z = g.zombies[j]
+        if z.state == Z_WALK {
+            let dx = z.x - x
+            let dy = z.y - y
+            let zh = h_at(g, z.x, z.y)
+            let rng = std.f32.max(base * 0.6, base + 0.28 * (th - zh))
+            let d2 = dx * dx + dy * dy
+            let near = if t.kind == T_BOMBARDE { 2.2 * 2.2 } else if t.kind == T_TREBUCHET { 25.0 } else { 0.0 }
+            if d2 < rng * rng && d2 >= near && (t_arc(t.kind) || sight(g, x, y, z.x, z.y)) {
+                let dd = std.num.min(g.dist[z.kind * N * N + cell_of(z.x, z.y)], INF - 1u32)
+                if dd < bestd {
+                    bestd = dd
+                    best = j.to_i64()
+                }
+            }
+        }
+    }
+    if best >= 0i64 {
+        let z = g.zombies[best.to_u64()]
+        t.aim = std.f32.atan2(z.y - y, z.x - x)
+        if t.kind == T_PHARE {
+            t.anim = 0.12
+            sfx(mut g, 23u64)
+            t.bx = z.x
+            t.by = z.y
+            t.bz = h_at(g, z.x, z.y) + 1.0
+            hurt(mut g, best.to_u64(), 70.0 * mult * dt)
+        } else if t.cd <= 0.0 {
+            let zh = h_at(g, z.x, z.y)
+            if t.kind == T_ORGUE {
+                t.cd = 0.13
+                t.anim = 0.07
+                sfx(mut g, 22u64)
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.2, tx: z.x, ty: z.y, tz: zh + 1.0, t: 0.0, dur: 0.1, dmg: 0.0 })
+                hurt(mut g, best.to_u64(), 12.0 * mult)
+            } else if t.kind == T_BALISTE {
+                t.cd = 2.2
+                sfx(mut g, 21u64)
+                t.anim = 0.25
+                let dl = std.f32.max(0.1, std.f32.hypot(z.x - x, z.y - y))
+                let ux = (z.x - x) / dl
+                let uy = (z.y - y) / dl
+                let ex = x + ux * base * 1.15
+                let ey = y + uy * base * 1.15
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.4, tx: ex, ty: ey, tz: zh + 1.0, t: 0.0, dur: 0.22, dmg: 0.0 })
+                for j in 0..g.zombies.len() {
+                    let q = g.zombies[j]
+                    let along = (q.x - x) * ux + (q.y - y) * uy
+                    let side = std.f32.abs((q.x - x) * uy - (q.y - y) * ux)
+                    if along > 0.0 && along < base * 1.15 && side < 0.75 { hurt(mut g, j, 140.0 * mult) }
+                }
+            } else if t.kind == T_ARBALETE {
+                t.cd = 0.7
+                sfx(mut g, 0u64)
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.6, tx: z.x, ty: z.y, tz: zh + 1.2, t: 0.0, dur: 0.14, dmg: 0.0 })
+                hurt(mut g, best.to_u64(), 21.0 * mult * (if z.kind == 3u64 { 0.6 } else { 1.0 }))
+            } else {
+                let treb = t.kind == T_TREBUCHET
+                sfx(mut g, if treb { 20u64 } else { 1u64 })
+                t.cd = if treb { 4.5 } else { 2.6 }
+                t.anim = 0.25
+                let lead = if treb { 1.1 } else { 0.5 }
+                let px = z.x + std.f32.cos(z.head) * z_speed(z.kind) * lead
+                let py = z.y + std.f32.sin(z.head) * z_speed(z.kind) * lead
+                let d = std.f32.hypot(px - x, py - y)
+                g.shots.push(Shot { kind: 1u64, sx: x, sy: y, sz: th + 2.2, tx: px, ty: py, tz: h_at(g, px, py), t: 0.0, dur: 0.45 + d * (if treb { 0.09 } else { 0.06 }), dmg: (if treb { 220.0 } else { 48.0 }) * mult, rad: if treb { 3.2 } else { 2.0 } })
+                burst(mut g, x + std.f32.cos(t.aim) * 0.8, y + std.f32.sin(t.aim) * 0.8, th + 2.2, 5u64, 0.8, 0.8, 0.8, 0.3)
+            }
+        }
+    }
+    g.towers[i] = t
+}
+
+fn shots_tick(mut g: Game, dt: f32) {
+    let i = 0u64
+    while i < g.shots.len() {
+        let s: Shot = g.shots[i]
+        s.t = s.t + dt
+        if s.t >= s.dur {
+            if s.kind == 1u64 {
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    let d = std.f32.hypot(z.x - s.tx, z.y - s.ty)
+                    if d < s.rad { hurt(mut g, j, s.dmg * (1.0 - 0.45 * d / s.rad)) }
+                }
+                let wet = g.tide - s.tz > 0.05
+                sfx(mut g, if wet { 3u64 } else { 2u64 })
+                if wet {
+                    burst(mut g, s.tx, s.ty, g.tide, 16u64, 0.8, 0.92, 0.97, 0.4)
+                } else {
+                    burst(mut g, s.tx, s.ty, s.tz + 0.2, 16u64, 0.62, 0.5, 0.3, 0.4)
+                    burst(mut g, s.tx, s.ty, s.tz + 0.3, 6u64, 1.0, 0.6, 0.15, 0.45)
+                }
+            }
+            let last = g.shots.len() - 1u64
+            g.shots[i] = g.shots[last]
+            g.shots.truncate(last)
+        } else {
+            g.shots[i] = s
+            i = i + 1u64
+        }
+    }
+}
+
+pub fn update(mut g: Game, dt: f32) {
+    g.time = g.time + dt
+    g.note_t = std.f32.max(0.0, g.note_t - dt)
+    g.levelup = std.f32.max(0.0, g.levelup - dt)
+    g.shake = std.f32.max(0.0, g.shake - dt)
+    if g.phase == PH_WON || g.phase == PH_LOST {
+        parts_tick(mut g, dt)
+        return
+    }
+    let low = wave_low(g.wave)
+    g.pt = g.pt + dt
+    let dry: f32 = if g.phase == PH_BUILD { 0.0 } else { 1.0 }
+    g.wither = g.wither + std.f32.clamp(dry - g.wither, -dt / 5.0, dt / 9.0)
+    if g.phase == PH_BUILD && g.pt >= build_time(g) { launch(mut g) }
+    if g.phase == PH_EBB {
+        g.tide = HIGH + (low - HIGH) * smooth01(g.pt / 14.0)
+        if g.pt >= 14.0 {
+            g.phase = PH_SLACK
+            g.pt = 0.0
+        }
+    } else if g.phase == PH_SLACK {
+        g.tide = low + 0.04 * std.f32.sin(g.time * 0.8)
+        if g.pt >= wave_slack(g.wave) {
+            g.phase = PH_FLOOD
+            g.pt = 0.0
+            g.queue.clear()
+            say(mut g, "La mer remonte !")
+        }
+    } else if g.phase == PH_FLOOD {
+        g.tide = low + (HIGH - low) * smooth01(g.pt / 16.0)
+        if g.pt >= 16.0 {
+            g.phase = PH_CLEAN
+            g.pt = 0.0
+            g.tide = HIGH
+        }
+    } else if g.phase == PH_CLEAN {
+        g.tide = HIGH
+        if g.zombies.len() == 0u64 {
+            let bonus = 60u64 + 9u64 * std.num.min(g.wave, 20u64)
+            g.coins = g.coins + bonus
+            g.wave = g.wave + 1u64
+            g.phase = PH_BUILD
+            if g.wave % 10u64 == 0u64 {
+                let lv = level(g)
+                let nk = lv + 2u64
+                g.levelup = 9.0
+                g.lvl_title = "Niveau ${lv}"
+                sfx(mut g, 11u64)
+                g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Paliers d'amélioration jusqu'à ${max_lvl(g)}." } else { "Niveau ${lv} ! Paliers d'amélioration jusqu'à ${max_lvl(g)}." }
+            }
+            if g.wave % SCENE_LEN == 0u64 { set_scene(mut g, g.wave / SCENE_LEN % SCENES) }
+            say(mut g, "Marée repoussée ! +${bonus} écus")
+            sfx(mut g, 13u64)
+            preview(mut g)
+            g.pt = 0.0
+        }
+    } else {
+        g.tide = HIGH
+    }
+    g.flow_t = g.flow_t - dt
+    if g.flow_t <= 0.0 && (g.phase == PH_EBB || g.phase == PH_FLOOD || g.phase == PH_SLACK) {
+        g.flow_t = 0.35
+        flow(mut g)
+    }
+    if g.phase == PH_EBB || g.phase == PH_SLACK {
+        g.spawn_t = g.spawn_t - dt
+        if g.spawn_t <= 0.0 { spawn(mut g) }
+    }
+    for i in 0..g.zombies.len() {
+        if g.zombies[i].burn > 0.0 {
+            g.zombies[i].burn = g.zombies[i].burn - dt
+            hurt(mut g, i, g.zombies[i].burnd * dt)
+        }
+    }
+    for i in 0..g.zombies.len() { move_zombie(mut g, i, dt) }
+    for i in 0..g.towers.len() { tower_tick(mut g, i, dt) }
+    shots_tick(mut g, dt)
+    parts_tick(mut g, dt)
+    let i = 0u64
+    while i < g.zombies.len() {
+        if g.zombies[i].state == Z_GONE {
+            let last = g.zombies.len() - 1u64
+            g.zombies[i] = g.zombies[last]
+            g.zombies.truncate(last)
+        } else {
+            i = i + 1u64
+        }
+    }
+    if g.hp <= 0i64 {
+        g.hp = 0i64
+        g.phase = PH_LOST
+    }
+}
+
+fn parts_tick(mut g: Game, dt: f32) {
+    let i = 0u64
+    while i < g.parts.len() {
+        let p: Part = g.parts[i]
+        p.life = p.life + dt
+        p.x = p.x + p.vx * dt
+        p.y = p.y + p.vy * dt
+        p.z = p.z + p.vz * dt
+        p.vz = p.vz - 7.0 * dt
+        if p.life >= p.max {
+            let last = g.parts.len() - 1u64
+            g.parts[i] = g.parts[last]
+            g.parts.truncate(last)
+        } else {
+            g.parts[i] = p
+            i = i + 1u64
+        }
+    }
+    for c in 0..g.gore.len() {
+        if g.gore[c] > 0.0 { g.gore[c] = std.f32.max(0.0, g.gore[c] - dt * (if g.tide > g.hc[c] { 0.5 } else { 0.03 })) }
+    }
+    let j = 0u64
+    while j < g.rings.len() {
+        let r: Ring = g.rings[j]
+        r.t = r.t + dt
+        if r.t >= r.max {
+            let last = g.rings.len() - 1u64
+            g.rings[j] = g.rings[last]
+            g.rings.truncate(last)
+        } else {
+            g.rings[j] = r
+            j = j + 1u64
+        }
+    }
+}

@@ -1,0 +1,128 @@
+# Marée Morte
+
+Tower defense en 3D isométrique, écrit en Blood. Assets créés avec Blender.
+
+## Le concept
+
+Une île à abbaye au milieu d'une baie. À pleine mer, l'île est isolée : on bâtit.
+À basse mer, le sable se découvre et les noyés sortent des épaves pour marcher vers l'abbaye.
+
+- **La marée est le chemin.** Chaque marée descend plus bas que la précédente et ouvre de nouveaux passages.
+  La jauge à droite montre le niveau de la mer et le seuil de chaque épave.
+- **La mer est une arme.** Elle remonte à la fin de chaque vague et emporte les noyés encore sur le sable.
+  Ralentir la horde (salière, cloche) fait gagner la mer.
+- **La hauteur compte.** Une tour placée haut tire plus loin.
+- **Les cloches attirent.** Une cloche sonne seule toutes les 20 secondes et détourne les noyés vers elle pendant 5 secondes.
+- **Les murs arrêtent les tirs tendus.** Maisons et abbaye bloquent arbalète, baliste, orgue, phare et feu grégeois. Bombarde et trébuchet tirent par-dessus.
+- **La marée part seule.** 60 secondes avant la première, 40 secondes avant les suivantes ; le bouton affiche le décompte.
+- **L'île ternit pendant l'attaque.** Herbe et sapins grisent quand la mer descend, puis reverdissent.
+
+Les marées s'enchaînent sans fin, toujours plus dures. L'abbaye a 20 points de vie : le but est de tenir le plus longtemps possible.
+
+## Jouer
+
+```powershell
+blood build zombies.main -o build/mareemorte.exe
+```
+
+```powershell
+.\build\mareemorte.exe
+```
+
+Le jeu se lance depuis le dossier du projet : il lit `assets/`.
+
+| Touche | Action |
+| --- | --- |
+| 1 à 4 | choisir arbalète, bombarde, salière, cloche |
+| clic gauche | bâtir, sélectionner une tour |
+| glisser (bouton gauche) | tourner la vue (horizontal), l'incliner (vertical) |
+| clic droit, Échap | annuler |
+| clic droit glissé | déplacer la vue |
+| M | lancer la marée basse |
+| U, X, S | améliorer, vendre, ouvrir l'écluse ou sonner le glas |
+| F | vitesse ×1, ×2, ×3 |
+| N | décor suivant (phase de construction) |
+| Q, E | tourner la vue au clavier |
+| molette, flèches | zoom, déplacement |
+
+## Les fichiers
+
+| Fichier | Rôle |
+| --- | --- |
+| `mesh.blood` | format `.bsm`, projection isométrique, éclairage, cuisson des sprites |
+| `monde.blood` | règles : marée, chemins, noyés, tours, vagues |
+| `rendu.blood` | terrain, eau, tri du peintre, effets |
+| `main.blood` | fenêtre, HUD, entrées |
+| `jeu_tests.blood` | tests des règles, de la rotation et simulation des marées |
+| `tools/build_assets.py` | script Blender qui produit `assets/` |
+| `tools/capture.ps1` | capture de la fenêtre du jeu |
+
+## Les assets
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --python tools/build_assets.py -- assets
+```
+
+| Extension Blender | Usage |
+| --- | --- |
+| MPFB | corps des quatre noyés, squelette, cycle de marche de 8 poses |
+| Modular Tree | tronc du pin ; les étages d'aiguilles sont posés par script |
+| Archimesh | colonnes des tours |
+| A.N.T.Landscape | relief de la baie |
+| Erosion terrain | installée, inutilisée : l'érodeur échoue en mode sans fenêtre |
+
+Maisons, épaves, rochers, toits et tours sont modelés par script (bmesh).
+
+## Le rendu
+
+Le paquet `ui` de Blood dessine des triangles 2D. Le jeu projette lui-même la 3D,
+éclaire chaque face et trie les triangles de l'arrière vers l'avant.
+Le sol est coloré par sommet selon la hauteur, la pente et un bruit continu : aucune image plaquée.
+
+## Niveaux
+
+Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et ajoute un palier d'amélioration à toutes les tours (palier maximum = niveau + 2).
+
+| Niveau | Nouveauté | Effet |
+| --- | --- | --- |
+| 2 | Phare | rayon continu, très longue portée, une cible |
+| 3 | Herse | piège : blesse ceux qui passent dessus |
+| 4 | Feu grégeois | flammes courtes, brûlure qui dure |
+| 5 | Filet | piège : immobilise un groupe, puis se retend |
+| 6 | Trébuchet | rocher à très longue portée, large impact |
+| 7 | Écluse | à ouvrir (S) : la vague frappe les noyés restés en bas |
+| 8 | Reliquaire | renforce les tours voisines |
+| 9 | Baliste | carreau qui traverse une file |
+| 10 | Orgue | salve très rapide |
+| 11 | Glas | à sonner (S) : fige tous les noyés |
+
+Herse, filet, écluse et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
+
+## Décors
+
+Le décor change toutes les 25 marées : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, puis retour à l'île. Au changement, les tours sont revendues au prix payé et les armes débloquées restent. Touche N en phase de construction : passer au décor suivant, pour l'aperçu.
+
+Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`monde.blood`).
+
+## Icône
+
+`python tools/icone.py` dessine `assets/mareemorte.ico`. `package.blood` l'intègre à l'exe à la compilation, sans console (`/SUBSYSTEM:WINDOWS`). L'exe cherche le dossier `assets` à côté de lui, puis un cran au-dessus.
+
+## Carte graphique et rendu
+
+`vendor/` contient une copie locale du paquet `ui` de Blood (et de ses sous-paquets, sans leurs tests), déclarée par `workspace.blood`. Changements par rapport à l'original, tous dans `vendor/ui` :
+
+- `win/d3d12_win.c` : carte dédiée demandée (`DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE`), présentation sans attente de l'écran (`Present(0)`), chargement de `assets/sol<N>.jpg` par WIC (`bm_ground`), taille de fenêtre exposée (`bm_size`).
+- `win/shaders.hlsl` : triangles dessinés tels quels, sol plaqué sur texture (`meta.z == 1`), eau calculée par pixel (`meta.z == 2`). Après une retouche : `sh vendor/ui/win/build-dxil.sh` avec `dxc.exe` du SDK Windows dans le PATH.
+- `win/d3d12_win.c` et `win/shaders.hlsl` : tampon de profondeur pour les triangles (`meta.z` = mode sur 8 bits + profondeur sur 24 bits ; zéro = dessiné par-dessus tout).
+- Matériaux calculés par pixel (`bm_mat`, `meta.z == 3`) : 1 tuiles, 2 ardoise, 3 crépi, 4 pierre, 5 bois, 6 planches, 7 toile, 8 feuillage, 9 roche. `mat_of` (`mesh.blood`) choisit le matériau d'après la couleur de la face ; `mats_of` (`rendu.blood`) dit quels modèles en reçoivent.
+- Animations de décor dans `rendu.blood` : `sails` (ailes du moulin), `flag` (drapeau), `wreck_sail` (voile d'épave), `ambient` (fumée de trois cheminées, faisceau du phare, trois mouettes ou corbeaux dessinés par `bird`). L'écume du rivage est dans `bm_water`.
+- `gpu/abi.blood` : `tri_tex`, `tri_water`, `tri_depth`, `tri_solid_d`.
+
+Après une montée de version de Blood, refaire la copie depuis le cache et reporter ces changements.
+
+Textures de sol : `python tools/build_sol.py assets [décor...]` (une minute par décor).
+
+## Sons
+
+`python tools/build_sons.py assets/sons` synthétise dix musiques (`air_calme0-4`, `air_assaut0-4`) : cinq airs calmes et cinq airs d'assaut, chacun avec sa tonalité, son tempo, ses accords et sa mélodie ; l'air change à chaque marée et les 25 bruitages. Le jeu les joue par l'API audio de Windows, déclarée en Blood dans `son.blood`. Touche J : musique. Touche B : bruitages. Les dix barrettes à côté de chaque bouton règlent le volume.

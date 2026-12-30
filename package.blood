@@ -1,0 +1,11 @@
+Package {
+    name: "zombies"
+    version: "0.1.0"
+    entry: "zombies.main"
+    windows: Windows { icon: "assets/mareemorte.ico", product: "Marée Morte", description: "Marée Morte" }
+    deps: [Dep { name: "ui", source: .Path { path: "vendor/ui" }, allow_ffi: true }, Dep { name: "ui.app", source: .Path { path: "vendor/ui_app" }, allow_ffi: true }]
+    ffi: .Some { value: Ffi {
+        symbols: ["mciSendStringA", "bm_ground", "bm_size"]
+        windows: Link { libs: ["winmm"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    } }
+}

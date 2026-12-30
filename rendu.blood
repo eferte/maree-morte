@@ -1,0 +1,1234 @@
+namespace zombies
+
+pub const FL: u32 = 56u32
+
+pub fn view_uv(g: Game, x: f32, y: f32) -> (f32, f32) {
+    match g.rot { 0u64 => (x, y), 1u64 => (y, 56.0 - x), 2u64 => (56.0 - x, 56.0 - y), _ => (56.0 - y, x) }
+}
+
+pub fn set_yaw(mut g: Game) {
+    let k = std.f32.rem_euclid(std.f32.round(g.yawf / DSTEP), 64.0).to_u64() % DIRS
+    g.ydir = k
+    g.rot = ((k + 8u64) / 16u64) % 4u64
+    let diff = ((k + 8u64) % 16u64).to_f32() - 8.0
+    let (sn, cs) = std.f32.sin_cos(-diff * DSTEP)
+    g.phs = sn
+    g.phc = cs
+}
+
+pub fn set_pitch(mut g: Game) {
+    g.pitch = std.f32.clamp(g.pitch, 0.3, 1.25)
+    let q = std.f32.round(g.pitch / 0.035) * 0.035
+    let (sn, cs) = std.f32.sin_cos(q)
+    let ky = sn * 0.7071
+    if std.f32.abs(ky - g.ky) > 0.0005 {
+        g.ky = ky
+        g.kz = cs
+        for i in 0..g.sprites.len() {
+            if g.sprites[i].ok { g.sprites[i] = Sprite {} }
+        }
+    }
+}
+
+pub fn scr(g: Game, x: f32, y: f32, z: f32) -> (f32, f32) {
+    let (qu, qv) = view_uv(g, x, y)
+    let du = qu - 28.0
+    let dv = qv - 28.0
+    let u = 28.0 + du * g.phc - dv * g.phs
+    let v = 28.0 + du * g.phs + dv * g.phc
+    ((u - v) * KX * g.zoom + g.camx, (u + v) * g.ky * g.zoom - z * g.kz * g.zoom + g.camy)
+}
+
+fn rgba(r: f32, gg: f32, b: f32, a: f32) -> ui.Color { ui.Color { r, g: gg, b, a } }
+
+fn tri1(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, c: ui.Color) {
+    out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+}
+
+fn quad(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32, c: ui.Color) {
+    tri1(mut out, ax, ay, bx, by, cx, cy, c)
+    tri1(mut out, ax, ay, cx, cy, dx, dy, c)
+}
+
+fn rect(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, w: f32, h: f32, c: ui.Color) {
+    quad(mut out, x, y, x + w, y, x + w, y + h, x, y + h, c)
+}
+
+fn line(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, wd: f32, c: ui.Color) {
+    let dx = bx - ax
+    let dy = by - ay
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    if len < 0.01 { return }
+    let nx = -dy / len * wd * 0.5
+    let ny = dx / len * wd * 0.5
+    quad(mut out, ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny, c)
+}
+
+fn diamond(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, rx: f32, ry: f32, c: ui.Color) {
+    quad(mut out, x - rx, y, x, y - ry, x + rx, y, x, y + ry, c)
+}
+
+fn blob(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, rx: f32, ry: f32, r: f32, gg: f32, b: f32, a: f32) {
+    let cc = rgba(r, gg, b, a)
+    let ce = rgba(r, gg, b, 0.0)
+    let n = 12u64
+    let px = x + rx
+    let py = y
+    for i in 1..(n + 1u64) {
+        let an = i.to_f32() / n.to_f32() * 6.28318
+        let qx = x + std.f32.cos(an) * rx
+        let qy = y + std.f32.sin(an) * ry
+        out.push(ui.engine.tri_inst(x, y, px, py, qx, qy, cc, ce, ce, 1.0, ui.engine.NO_CLIP, FL))
+        px = qx
+        py = qy
+    }
+}
+
+fn mats_of(mesh: u64) -> u64 {
+    if (mesh >= M_ABBAYE && mesh <= M_ABBAYE + 5u64) || mesh >= M_SCENE { 1u64 } else if mesh == M_ABBAYE + 7u64 { 2u64 } else if mesh == M_ABBAYE + 6u64 { 3u64 } else { 0u64 }
+}
+
+fn hide_of(mesh: u64) -> u64 {
+    if mesh == M_ABBAYE + 7u64 { 4u64 } else if mesh == M_SCENE + 8u64 { 1u64 } else if mesh == M_SCENE + 12u64 { 2u64 } else if mesh == M_SCENE + 4u64 { 3u64 } else { 0u64 }
+}
+
+// Points en repere Blender (x, y, z) : le jeu lit (-y, x, z).
+fn tri3(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, a: V3, b: V3, c: V3, col: ui.Color, gain: f32) {
+    let (sn, cs) = std.f32.sin_cos(ang)
+    let p = V3 { x: -a.y * cs - a.x * sn, y: -a.y * sn + a.x * cs, z: a.z }
+    let q = V3 { x: -b.y * cs - b.x * sn, y: -b.y * sn + b.x * cs, z: b.z }
+    let w = V3 { x: -c.y * cs - c.x * sn, y: -c.y * sn + c.x * cs, z: c.z }
+    let ux = q.x - p.x
+    let uy = q.y - p.y
+    let uz = q.z - p.z
+    let vx = w.x - p.x
+    let vy = w.y - p.y
+    let vz = w.z - p.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+    if len < 0.000001 { return }
+    let facing = nx * g.kz * 0.7071 + ny * g.kz * 0.7071 + nz * g.ky * 1.4142
+    let sg: f32 = if facing > 0.0 { 1.0 } else { -1.0 }
+    let lit = (0.40 + 0.74 * std.f32.max(0.0, sg * (nx * 0.25 + ny * 0.62 + nz * 0.74) / len)) * gain
+    let cc = rgba(col.r * lit, col.g * lit, col.b * lit, 1.0)
+    let n0 = nof(g, sy, g.dz)
+    let ks = k / g.zoom
+    let ax = sx + (p.x - p.y) * KX * k
+    let ay = sy + ((p.x + p.y) * g.ky - p.z * g.kz) * k
+    let bx = sx + (q.x - q.y) * KX * k
+    let by = sy + ((q.x + q.y) * g.ky - q.z * g.kz) * k
+    let cx = sx + (w.x - w.y) * KX * k
+    let cy = sy + ((w.x + w.y) * g.ky - w.z * g.kz) * k
+    if g.soltex {
+        g.out.push(ui.engine.tri_solid_d(ax, ay, bx, by, cx, cy, cc, n0 + ((p.x + p.y) * g.kz + 2.0 * p.z * g.ky) * ks, n0 + ((q.x + q.y) * g.kz + 2.0 * q.z * g.ky) * ks, n0 + ((w.x + w.y) * g.kz + 2.0 * w.z * g.ky) * ks))
+    } else {
+        g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, cc, cc, cc, 1.0, ui.engine.NO_CLIP, FL))
+    }
+}
+
+fn quad3(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, a: V3, b: V3, c: V3, d: V3, col: ui.Color, gain: f32) {
+    tri3(mut g, sx, sy, k, ang, a, b, c, col, gain)
+    tri3(mut g, sx, sy, k, ang, a, c, d, col, gain)
+}
+
+fn sails(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, tr: f32, tg: f32, tb: f32) {
+    let wood = ui.Color.from_rgb(0x4a3526u32, 1.0)
+    let cloth = ui.Color.from_rgb(0xe4dcc4u32, 1.0)
+    let wc = rgba(wood.r * tr, wood.g * tg, wood.b * tb, 1.0)
+    let cl = rgba(cloth.r * tr, cloth.g * tg, cloth.b * tb, 1.0)
+    for i in 0..4u64 {
+        let a = i.to_f32() * 1.5708 + 0.45 + g.time * 0.22
+        let (s, c) = std.f32.sin_cos(a)
+        let zy = -s
+        let zz = c
+        let yy = c
+        let yz = s
+        let x0: f32 = -5.07
+        quad3(mut g, sx, sy, k, ang,
+            V3 { x: x0, y: 0.1 * zy - 0.06 * yy, z: 6.2 + 0.1 * zz - 0.06 * yz }, V3 { x: x0, y: 0.1 * zy + 0.06 * yy, z: 6.2 + 0.1 * zz + 0.06 * yz },
+            V3 { x: x0, y: 3.4 * zy + 0.06 * yy, z: 6.2 + 3.4 * zz + 0.06 * yz }, V3 { x: x0, y: 3.4 * zy - 0.06 * yy, z: 6.2 + 3.4 * zz - 0.06 * yz }, wc, 1.0)
+        for j in 0..6u64 {
+            let r0 = 0.8 + j.to_f32() * 0.43
+            let r1 = r0 + 0.39
+            let x1: f32 = -5.12
+            quad3(mut g, sx, sy, k, ang,
+                V3 { x: x1, y: r0 * zy - 0.08 * yy, z: 6.2 + r0 * zz - 0.08 * yz }, V3 { x: x1 + 0.05, y: r0 * zy - 0.68 * yy, z: 6.2 + r0 * zz - 0.68 * yz },
+                V3 { x: x1 + 0.05, y: r1 * zy - 0.68 * yy, z: 6.2 + r1 * zz - 0.68 * yz }, V3 { x: x1, y: r1 * zy - 0.08 * yy, z: 6.2 + r1 * zz - 0.08 * yz }, cl, if j % 2u64 == 0u64 { 1.0 } else { 0.9 })
+        }
+    }
+}
+
+fn wreck_sail(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, tr: f32, tg: f32, tb: f32) {
+    let cloth = ui.Color.from_rgb(0xd6ccb0u32, 1.0)
+    let cc = rgba(cloth.r * tr, cloth.g * tg, cloth.b * tb, 1.0)
+    let nu = 7u64
+    let nv = 5u64
+    for iu in 0..nu {
+        for iv in 0..nv {
+            let pts: Vec<V3> = []
+            for c in 0..4u64 {
+                let su = (iu + (if c == 1u64 || c == 2u64 { 1u64 } else { 0u64 })).to_f32() / nu.to_f32()
+                let sv = (iv + (if c >= 2u64 { 1u64 } else { 0u64 })).to_f32() / nv.to_f32()
+                let gx = 2.55 - 2.64 * su
+                let gy = -0.34 - 0.16 * su
+                let gz = 3.21 + 0.92 * su
+                let torn = 1.0 - 0.35 * su * su
+                let belly = 0.22 * std.f32.sin(sv * 3.1416) * std.f32.sin(su * 3.1416) + 0.03 * std.f32.sin(g.time * 1.3 + su * 4.0) * sv
+                let px = gx - 0.5 * sv * torn
+                let py = gy - belly
+                let pz = gz - 1.75 * sv * torn
+                pts.push(V3 { x: py, y: -px, z: pz })
+            }
+            quad3(mut g, sx, sy, k, ang, pts[0u64], pts[1u64], pts[2u64], pts[3u64], cc, (if iu % 2u64 == 0u64 { 1.0 } else { 0.95 }) * (1.0 - 0.1 * iv.to_f32() / nv.to_f32()))
+        }
+    }
+}
+
+fn flag(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, bx: f32, by: f32, bz: f32, dx: f32, dy: f32, len: f32, ht: f32, tr: f32, tg: f32, tb: f32) {
+    let red = ui.Color.from_rgb(0xa22a2au32, 1.0)
+    let gold = ui.Color.from_rgb(0xd9b24au32, 1.0)
+    let nu = 10u64
+    let nv = 3u64
+    let t = g.time
+    for iu in 0..nu {
+        for iv in 0..nv {
+            let col = if iv == 1u64 { gold } else { red }
+            let cc = rgba(col.r * tr, col.g * tg, col.b * tb, 1.0)
+            let pts: Vec<V3> = []
+            for c in 0..4u64 {
+                let su = (iu + (if c == 1u64 || c == 2u64 { 1u64 } else { 0u64 })).to_f32() / nu.to_f32()
+                let sv = (iv + (if c >= 2u64 { 1u64 } else { 0u64 })).to_f32() / nv.to_f32()
+                let ph = su * 7.0 - t * 5.0 + sv * 1.2
+                let off = 0.16 * len * su * std.f32.sin(ph) + 0.05 * len * su * std.f32.sin(ph * 2.3 + 1.0)
+                let taper = 1.0 - 0.18 * su
+                pts.push(V3 { x: bx + dx * su * len - dy * off, y: by + dy * su * len + dx * off, z: bz + ht * (0.5 + (sv - 0.5) * taper) - 0.12 * len * su * su })
+            }
+            let slope = std.f32.cos((iu.to_f32() + 0.5) / nu.to_f32() * 7.0 - t * 5.0)
+            quad3(mut g, sx, sy, k, ang, pts[0u64], pts[1u64], pts[2u64], pts[3u64], cc, 1.0 + 0.22 * slope)
+        }
+    }
+}
+
+fn nof(g: Game, sy: f32, z: f32) -> f32 { (((sy - g.camy) / g.zoom + z * g.kz) / g.ky - 56.0) * g.kz + 2.0 * z * g.ky }
+
+fn draw_obj(mut g: Game, typ: u64, i: u64, tr: f32, tg: f32, tb: f32) {
+    let s0 = g.out.len()
+    g.emd = false
+    if typ == 0u64 {
+        draw_decor(mut g, i, tr, tg, tb)
+    } else if typ == 1u64 {
+        draw_tower(mut g, i, tr, tg, tb)
+    } else {
+        draw_zombie(mut g, i, tr, tg, tb)
+    }
+    if !g.soltex || !g.emd { return }
+    let e1 = g.em1
+    for j in s0..g.em0 {
+        let t = g.out[j]
+        if !ui.engine.tri_has_depth(t) {
+            let ya = std.simd.f32x2.to_array(t.a)[1u64]
+            let yb = std.simd.f32x2.to_array(t.b)[1u64]
+            let yc = std.simd.f32x2.to_array(t.c)[1u64]
+            g.out[j] = ui.engine.tri_depth(t, nof(g, ya, g.dz) + 0.8, nof(g, yb, g.dz) + 0.8, nof(g, yc, g.dz) + 0.8)
+        }
+    }
+    for j in e1..g.out.len() { g.fx.push(g.out[j]) }
+    g.out.truncate(e1)
+}
+
+fn emit(mut g: Game, mesh: u64, frame: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32, alpha: f32) {
+    if mesh >= g.meshes.len() { return }
+    let slot = mesh * SLOTS + (frame % 8u64) * DIRS + dir % DIRS
+    if !g.sprites[slot].ok {
+        let ang = (dir % DIRS).to_f32() * DSTEP
+        let tris = bake(g.meshes[mesh], frame % 8u64, ang, g.ky, g.kz, split_of(mesh), mats_of(mesh), hide_of(mesh))
+        g.sprites[slot] = Sprite { ok: true, tris: move tris }
+    }
+    let n = g.sprites[slot].tris.len()
+    let dep = g.soltex
+    let n0 = nof(g, sy, g.dz)
+    let ks = k / g.zoom
+    if !g.emd {
+        g.emd = true
+        g.em0 = g.out.len()
+    }
+    for i in 0..n {
+        let t = g.sprites[slot].tris[i]
+        let c = rgba(t.r * tr, t.g * tg, t.b * tb, alpha)
+        if dep && t.m > 0u32 && alpha >= 1.0 {
+            let w = (std.f32.sqrt(std.f32.clamp(c.r, 0.0, 1.0)) * 255.0).to_u32() + (std.f32.sqrt(std.f32.clamp(c.g, 0.0, 1.0)) * 255.0).to_u32() * 256u32 + (std.f32.sqrt(std.f32.clamp(c.b, 0.0, 1.0)) * 255.0).to_u32() * 65536u32 + t.m * 16777216u32
+            g.out.push(ui.engine.tri_mat(sx + t.ax * k, sy + t.ay * k, sx + t.bx * k, sy + t.by * k, sx + t.cx * k, sy + t.cy * k, t.ua, t.va, t.ub, t.vb, t.uc, t.vc, w, n0 + t.da * ks, n0 + t.db * ks, n0 + t.dc * ks))
+        } else if dep {
+            g.out.push(ui.engine.tri_solid_d(sx + t.ax * k, sy + t.ay * k, sx + t.bx * k, sy + t.by * k, sx + t.cx * k, sy + t.cy * k, c, n0 + t.da * ks, n0 + t.db * ks, n0 + t.dc * ks))
+        } else {
+            g.out.push(ui.engine.tri_inst(sx + t.ax * k, sy + t.ay * k, sx + t.bx * k, sy + t.by * k, sx + t.cx * k, sy + t.cy * k, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+        }
+    }
+    g.em1 = g.out.len()
+}
+
+fn sprite_slot(mut g: Game, mesh: u64, dir: u64) -> u64 {
+    let slot = mesh * SLOTS + dir % DIRS
+    if !g.sprites[slot].ok {
+        let tris = bake(g.meshes[mesh], 0u64, (dir % DIRS).to_f32() * DSTEP, g.ky, g.kz, split_of(mesh), mats_of(mesh), hide_of(mesh))
+        g.sprites[slot] = Sprite { ok: true, tris: move tris }
+    }
+    slot
+}
+
+pub const THUMB: f32 = 52.0
+pub const CARD: f32 = 74.0
+pub const DETAIL: f32 = 178.0
+pub const SIDE: f32 = 336.0
+
+fn thumb(mut g: Game, kind: u64) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let m0 = if kind == 0u64 { 12u64 } else if kind == 1u64 { 14u64 } else if kind == 2u64 { 16u64 } else if kind == 3u64 { 17u64 } else { kind + 14u64 }
+    let n = if kind < 2u64 { 2u64 } else { 1u64 }
+    if m0 + n > g.meshes.len() { return out }
+    let dir = if g.pick == kind.to_i64() { (g.time * 9.0).to_u64() % DIRS } else { 6u64 }
+    let x0: f32 = 999.0
+    let x1: f32 = -999.0
+    let y0: f32 = 999.0
+    let y1: f32 = -999.0
+    for j in 0..n {
+        let slot = sprite_slot(mut g, m0 + j, 6u64)
+        for i in 0..g.sprites[slot].tris.len() {
+            let t = g.sprites[slot].tris[i]
+            x0 = std.f32.min(x0, std.f32.min(t.ax, std.f32.min(t.bx, t.cx)))
+            x1 = std.f32.max(x1, std.f32.max(t.ax, std.f32.max(t.bx, t.cx)))
+            y0 = std.f32.min(y0, std.f32.min(t.ay, std.f32.min(t.by, t.cy)))
+            y1 = std.f32.max(y1, std.f32.max(t.ay, std.f32.max(t.by, t.cy)))
+        }
+    }
+    let k = (THUMB - 10.0) / std.f32.max(0.5, std.f32.max(x1 - x0, y1 - y0))
+    let ox = THUMB * 0.5 - (x0 + x1) * 0.5 * k
+    let oy = THUMB * 0.5 - (y0 + y1) * 0.5 * k
+    let locked = !unlocked(g, kind)
+    let poor = g.coins < price(g, kind)
+    for j in 0..n {
+        let slot = sprite_slot(mut g, m0 + j, dir)
+        for i in 0..g.sprites[slot].tris.len() {
+            let t = g.sprites[slot].tris[i]
+            let gr = (t.r + t.g + t.b) * 0.2
+            let c = if locked { rgba(gr * 0.6, gr * 0.65, gr * 0.7, 1.0) } else if poor { rgba(t.r * 0.45 + gr * 0.4, t.g * 0.45 + gr * 0.4, t.b * 0.45 + gr * 0.4, 1.0) } else { rgba(t.r, t.g, t.b, 1.0) }
+            out.push(ui.engine.tri_inst(ox + t.ax * k, oy + t.ay * k, ox + t.bx * k, oy + t.by * k, ox + t.cx * k, oy + t.cy * k, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+        }
+    }
+    out
+}
+
+fn view_dir(g: Game, d: u64) -> u64 { (d + DIRS - g.ydir) % DIRS }
+
+fn ang_dir(a: f32) -> u64 {
+    let k = std.f32.round(a / DSTEP)
+    let m = std.f32.rem_euclid(k, 64.0)
+    m.to_u64() % DIRS
+}
+
+pub fn pick_cell(mut g: Game) {
+    let z: f32 = 5.0
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    for it in 0..12u64 {
+        let a = (g.mx - g.camx) / (KX * g.zoom)
+        let b = (g.my - g.camy + z * g.kz * g.zoom) / (g.ky * g.zoom)
+        let du = (a + b) * 0.5 - 28.0
+        let dv = (b - a) * 0.5 - 28.0
+        let u = 28.0 + du * g.phc + dv * g.phs
+        let v = 28.0 - du * g.phs + dv * g.phc
+        let (wx, wy) = match g.rot { 0u64 => (u, v), 1u64 => (56.0 - v, u), 2u64 => (56.0 - u, 56.0 - v), _ => (v, 56.0 - u) }
+        x = wx
+        y = wy
+        z = z * 0.4 + 0.6 * std.f32.max(h_at(g, x, y), g.tide)
+    }
+    g.hov = x >= 0.0 && y >= 0.0 && x < 56.0 && y < 56.0
+    if g.hov {
+        g.hx = x.to_u64()
+        g.hy = y.to_u64()
+    }
+}
+
+pub fn tower_at(g: Game, cx: u64, cy: u64) -> i64 {
+    let r: i64 = -1i64
+    for i in 0..g.towers.len() {
+        if g.towers[i].cx == cx && g.towers[i].cy == cy { r = i.to_i64() }
+    }
+    r
+}
+
+fn ground_ring(mut g: Game, x: f32, y: f32, rad: f32, wd: f32, c: ui.Color) {
+    let n = 56u64
+    let px: f32 = 0.0
+    let py: f32 = 0.0
+    for i in 0..(n + 1u64) {
+        let a = i.to_f32() / n.to_f32() * 6.28318
+        let wx = x + std.f32.cos(a) * rad
+        let wy = y + std.f32.sin(a) * rad
+        let z = std.f32.max(h_at(g, wx, wy), g.tide) + 0.08
+        let (sx, sy) = scr(g, wx, wy, z)
+        if i > 0u64 { line(mut g.out, px, py, sx, sy, wd, c) }
+        px = sx
+        py = sy
+    }
+}
+
+fn cell_quad(mut g: Game, cx: u64, cy: u64, c: ui.Color) {
+    let i = cy * NV + cx
+    let lift: f32 = 0.06
+    let x = cx.to_f32()
+    let y = cy.to_f32()
+    let (ax, ay) = scr(g, x, y, std.f32.max(g.hv[i], g.tide) + lift)
+    let (bx, by) = scr(g, x + 1.0, y, std.f32.max(g.hv[i + 1u64], g.tide) + lift)
+    let (cx2, cy2) = scr(g, x + 1.0, y + 1.0, std.f32.max(g.hv[i + NV + 1u64], g.tide) + lift)
+    let (dx, dy) = scr(g, x, y + 1.0, std.f32.max(g.hv[i + NV], g.tide) + lift)
+    quad(mut g.out, ax, ay, bx, by, cx2, cy2, dx, dy, c)
+}
+
+fn draw_zombie(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
+    let z = g.zombies[i]
+    let h = h_at(g, z.x, z.y)
+    let zz = h
+    let alpha: f32 = 1.0
+    let depth = g.tide - h
+    if z.state == Z_EMERGE {
+        zz = h - 1.7 * std.f32.max(0.0, z.t) / 1.1
+    } else if z.state == Z_DROWN {
+        zz = std.f32.max(h, g.tide - 1.5)
+        alpha = std.f32.clamp(z.t / 1.8, 0.0, 1.0)
+    } else if z.state == Z_DYING {
+        alpha = std.f32.clamp(z.t / 0.55, 0.0, 1.0)
+        zz = h - 0.9 * (1.0 - alpha)
+    } else if depth > 1.5 {
+        alpha = 0.45
+    }
+    let (sx, sy) = scr(g, z.x, z.y, zz)
+    if sx < -60.0 || sx > g.w + 60.0 || sy < -40.0 || sy > g.h + 120.0 { return }
+    let fl = if z.flash > 0.0 { 0.7 } else { 0.0 }
+    let sl = if z.slow > 0.2 { 0.25 } else { 0.0 }
+    let shz = std.f32.max(h, g.tide) + 0.03
+    let (shx, shy) = scr(g, z.x, z.y, shz)
+    if depth <= 0.05 && z.state == Z_WALK {
+        blob(mut g.out, shx, shy, 0.6 * g.zoom, 0.34 * g.zoom, 0.0, 0.0, 0.0, 0.42)
+    }
+    g.dz = zz
+    let frame = (z.anim * 8.0).to_u64() % 8u64
+    let dir = ang_dir(z.head - g.ydir.to_f32() * DSTEP)
+    emit(mut g, z.kind, frame, dir, sx, sy, g.zoom * z_scale(z.kind), tr + fl + sl, tg + fl + sl, tb + fl + sl * 1.5, alpha)
+    if depth > 0.08 && z.state != Z_DYING {
+        let wob = 0.5 + 0.08 * std.f32.sin(g.time * 5.0 + z.x)
+        diamond(mut g.out, shx, shy + 0.1 * g.zoom, wob * g.zoom, wob * 0.58 * g.zoom, rgba(0.25 * tr, 0.5 * tg, 0.56 * tb, std.f32.min(0.75, 0.3 + depth * 0.5) * alpha))
+        diamond(mut g.out, shx, shy, wob * 1.25 * g.zoom, wob * 0.72 * g.zoom, rgba(0.85 * tr, 0.95 * tg, 0.98 * tb, 0.16 * alpha))
+    }
+}
+
+fn draw_tower(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
+    let t = g.towers[i]
+    let x = t.cx.to_f32() + 0.5
+    let y = t.cy.to_f32() + 0.5
+    let h = g.hc[t.cy * N + t.cx]
+    let (sx, sy) = scr(g, x, y, h)
+    let k = g.zoom * (0.8 + 0.05 * std.num.min(t.lvl - 1u64, 5u64).to_f32())
+    let off = g.tide - h > 0.3
+    let dr = if off { 0.55 } else { 1.0 }
+    blob(mut g.out, sx + 0.2 * g.zoom, sy + 0.05 * g.zoom, 1.25 * g.zoom, 0.7 * g.zoom, 0.0, 0.0, 0.0, 0.45)
+    g.dz = h
+    let base = view_dir(g, 0u64)
+    if t.kind == T_ARBALETE {
+        emit(mut g, 12u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        emit(mut g, 13u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_BOMBARDE {
+        emit(mut g, 14u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        let rc = 0.45 * t.anim / 0.25
+        let (hx, hy) = scr(g, x - std.f32.cos(t.aim) * rc, y - std.f32.sin(t.aim) * rc, h)
+        emit(mut g, 15u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), hx, hy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.anim > 0.15 {
+            let (fx, fy) = scr(g, x + std.f32.cos(t.aim) * 1.3, y + std.f32.sin(t.aim) * 1.3, h + 2.6)
+            blob(mut g.out, fx, fy, 0.9 * g.zoom, 0.9 * g.zoom, 1.0, 0.75, 0.3, 0.9)
+        }
+    } else if t.kind == T_SALIERE {
+        emit(mut g, 16u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_FEU || t.kind == T_TREBUCHET || t.kind == T_BALISTE || t.kind == T_ORGUE {
+        let rc = if t.kind == T_FEU { 0.0 } else { 0.3 * std.f32.min(1.0, t.anim / 0.25) }
+        let (hx, hy) = scr(g, x - std.f32.cos(t.aim) * rc, y - std.f32.sin(t.aim) * rc, h)
+        emit(mut g, t.kind + 14u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), hx, hy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.kind == T_ORGUE && t.anim > 0.03 {
+            let (fx, fy) = scr(g, x + std.f32.cos(t.aim) * 1.2, y + std.f32.sin(t.aim) * 1.2, h + 2.0)
+            blob(mut g.out, fx, fy, 0.55 * g.zoom, 0.55 * g.zoom, 1.0, 0.8, 0.35, 0.85)
+        }
+    } else if t.kind == T_FILET {
+        let sh = if t.cd > 0.0 { 0.55 } else { 1.0 }
+        emit(mut g, 21u64, 0u64, base, sx, sy, k * (if t.anim > 0.0 { 0.7 } else { 1.0 }), tr * dr * sh, tg * dr * sh, tb * sh, 1.0)
+    } else if t.kind == T_PHARE {
+        emit(mut g, 18u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_HERSE || t.kind == T_RELIQUAIRE {
+        emit(mut g, t.kind + 14u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.kind == T_RELIQUAIRE && !off {
+            let pulse = 0.6 + 0.4 * std.f32.sin(g.time * 2.5)
+            blob(mut g.out, sx, sy - 1.0 * g.kz * k, 1.1 * k, 1.1 * k, 1.0, 0.85, 0.4, 0.3 * pulse)
+        }
+    } else {
+        let sw = if t.anim > 0.0 && t.kind != T_ECLUSE { if std.f32.sin(t.anim * 22.0) > 0.0 { 3u64 } else { 61u64 } } else { 0u64 }
+        let m = if t.kind == T_CLOCHE { 17u64 } else { t.kind + 14u64 }
+        emit(mut g, m, 0u64, (base + sw) % DIRS, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.cd <= 0.0 && !off {
+            let bob = std.f32.sin(g.time * 4.0) * 2.0
+            diamond(mut g.out, sx, sy - 3.6 * g.kz * k - 10.0 + bob, 5.0, 5.0, rgba(1.0, 0.8, 0.2, 0.95))
+        }
+    }
+    for l in 1..t.lvl {
+        let q = l - 1u64
+        let big = q / 5u64
+        if big < 6u64 {
+            diamond(mut g.out, sx - 14.0 + (q % 5u64).to_f32() * 7.0, sy + 0.5 * g.zoom + big.to_f32() * 7.0, 3.0, 3.0, rgba(1.0, 0.82, 0.25, 1.0))
+        }
+    }
+}
+
+fn phare_fx(mut g: Game, i: u64) {
+    let t = g.towers[i]
+    let x = t.cx.to_f32() + 0.5
+    let y = t.cy.to_f32() + 0.5
+    let h = g.hc[t.cy * N + t.cx]
+    let (sx, sy) = scr(g, x, y, h)
+    let k = g.zoom * (0.8 + 0.05 * std.num.min(t.lvl - 1u64, 5u64).to_f32())
+    let ly = sy - 4.4 * g.kz * k
+    let pulse = 0.6 + 0.4 * std.f32.sin(g.time * 5.0 + t.cx.to_f32())
+    if g.tide - h <= 0.3 { blob(mut g.out, sx, ly, 0.9 * k, 0.9 * k, 1.0, 0.9, 0.5, 0.35 * pulse) }
+    if t.anim > 0.0 {
+        let (ex, ey) = scr(g, t.bx, t.by, t.bz)
+        line(mut g.out, sx, ly, ex, ey, 7.0, rgba(1.0, 0.85, 0.35, 0.25))
+        line(mut g.out, sx, ly, ex, ey, 2.6, rgba(1.0, 0.97, 0.8, 0.95))
+        blob(mut g.out, ex, ey, 0.5 * g.zoom, 0.5 * g.zoom, 1.0, 0.9, 0.5, 0.8)
+    }
+}
+
+fn draw_decor(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
+    let d = g.decor[i]
+    let h = if d.kind == 0u64 { g.top } else { h_at(g, d.x, d.y) }
+    let (sx, sy) = scr(g, d.x, d.y, h - 0.05)
+    if sx < -260.0 || sx > g.w + 260.0 || sy < -80.0 || sy > g.h + 420.0 { return }
+    let sway: u64 = 0u64
+    if d.kind == 1u64 {
+        blob(mut g.out, sx + 0.5 * g.zoom, sy + 0.2 * g.zoom, 3.6 * d.sc * g.zoom, 2.0 * d.sc * g.zoom, 0.0, 0.0, 0.0, 0.4)
+    }
+    if d.kind == 6u64 && g.tide - h < 0.0 {
+        blob(mut g.out, sx + 0.2 * g.zoom, sy + 0.05 * g.zoom, 1.5 * d.sc * g.zoom, 0.85 * d.sc * g.zoom, 0.0, 0.0, 0.0, 0.35)
+    }
+    if d.kind >= 2u64 && d.kind <= 5u64 {
+        blob(mut g.out, sx + 0.35 * g.zoom, sy + 0.1 * g.zoom, 2.1 * d.sc * g.zoom, 1.2 * d.sc * g.zoom, 0.0, 0.02, 0.0, 0.42)
+    }
+    g.dz = h - 0.05
+    let w = if withers(g.scene, d.kind) { g.wither } else { 0.0 }
+    emit(mut g, dmesh(g, d.kind), 0u64, view_dir(g, d.dir) + sway, sx, sy, g.zoom * d.sc, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w), 1.0)
+    if dmesh(g, d.kind) == M_ABBAYE + 7u64 {
+        wreck_sail(mut g, sx, sy, g.zoom * d.sc, ((view_dir(g, d.dir) + sway) % DIRS).to_f32() * DSTEP, tr, tg, tb)
+        g.em1 = g.out.len()
+    }
+    if d.kind == 0u64 && g.scene >= 2u64 && g.scene <= 4u64 {
+        let ang = ((view_dir(g, d.dir) + sway) % DIRS).to_f32() * DSTEP
+        let k = g.zoom * d.sc
+        if g.scene == 3u64 {
+            sails(mut g, sx, sy, k, ang, tr, tg, tb)
+        } else if g.scene == 4u64 {
+            flag(mut g, sx, sy, k, ang, -3.3, 0.05, 10.3, 0.0, 1.0, 1.5, 0.85, tr, tg, tb)
+        } else {
+            flag(mut g, sx, sy, k, ang, 4.97, 0.0, 5.2, 1.0, 0.0, 1.3, 0.65, tr, tg, tb)
+        }
+        g.em1 = g.out.len()
+    }
+}
+
+fn okw(okm: Vec<bool>, fx: u64, fy: u64) -> f32 {
+    let u = std.f32.max(0.0, fx.to_f32() / FSF - 0.5)
+    let v = std.f32.max(0.0, fy.to_f32() / FSF - 0.5)
+    let i = std.num.min(u.to_u64(), N - 2u64)
+    let j = std.num.min(v.to_u64(), N - 2u64)
+    let a = std.f32.min(1.0, u - i.to_f32())
+    let b = std.f32.min(1.0, v - j.to_f32())
+    let k00: f32 = if okm[j * N + i] { 1.0 } else { 0.0 }
+    let k10: f32 = if okm[j * N + i + 1u64] { 1.0 } else { 0.0 }
+    let k01: f32 = if okm[(j + 1u64) * N + i] { 1.0 } else { 0.0 }
+    let k11: f32 = if okm[(j + 1u64) * N + i + 1u64] { 1.0 } else { 0.0 }
+    let w = (k00 * (1.0 - a) + k10 * a) * (1.0 - b) + (k01 * (1.0 - a) + k11 * a) * b
+    w * w * (3.0 - 2.0 * w)
+}
+
+fn grow(d: f32) -> f32 { 0.0 }
+
+fn in_front(bu1: Vec<f32>, bv1: Vec<f32>, bw0: Vec<f32>, bw1: Vec<f32>, bkey: Vec<f32>, u: f32, v: f32, key: f32) -> f32 {
+    let k = key
+    for i in 0..bkey.len() {
+        let w = u - v
+        if (u > bu1[i] || v > bv1[i]) && w > bw0[i] - 6.0 && w < bw1[i] + 6.0 && k < bkey[i] {
+            k = bkey[i] + 100.0 + u + v
+        }
+    }
+    k
+}
+
+fn pack_tint(r: f32, gg: f32, b: f32, w: f32) -> u32 {
+    let qr = std.f32.clamp(r * 170.0, 0.0, 255.0).to_u32()
+    let qg = std.f32.clamp(gg * 170.0, 0.0, 255.0).to_u32()
+    let qb = std.f32.clamp(b * 170.0, 0.0, 255.0).to_u32()
+    qr + qg * 256u32 + qb * 65536u32 + std.f32.clamp(w * 255.0, 0.0, 255.0).to_u32() * 16777216u32
+}
+
+fn wtri(mut out: Vec<ui.engine.TriInst>, tex: bool, w: u32, px: Vec<f32>, wy: Vec<f32>, wc: Vec<ui.Color>, dep: Vec<f32>, wn: Vec<f32>, a: u64, b: u64, c: u64) {
+    if tex {
+        let k = 1.0 / FN.to_f32()
+        out.push(ui.engine.tri_water(px[a], wy[a], px[b], wy[b], px[c], wy[c], (a % FV).to_f32() * k, (a / FV).to_f32() * k, dep[a], (b % FV).to_f32() * k, (b / FV).to_f32() * k, dep[b], (c % FV).to_f32() * k, (c / FV).to_f32() * k, dep[c], w, wn[a], wn[b], wn[c]))
+    } else {
+        out.push(ui.engine.tri_inst(px[a], wy[a], px[b], wy[b], px[c], wy[c], wc[a], wc[b], wc[c], 1.0, ui.engine.NO_CLIP, FL))
+    }
+}
+
+fn gtri(mut out: Vec<ui.engine.TriInst>, tex: bool, tint: u32, px: Vec<f32>, py: Vec<f32>, tc: Vec<ui.Color>, lt: Vec<f32>, nn: Vec<f32>, a: u64, b: u64, c: u64) {
+    if tex {
+        let k = 1.0 / FN.to_f32()
+        out.push(ui.engine.tri_tex(px[a], py[a], px[b], py[b], px[c], py[c], (a % FV).to_f32() * k, (a / FV).to_f32() * k, lt[a], (b % FV).to_f32() * k, (b / FV).to_f32() * k, lt[b], (c % FV).to_f32() * k, (c / FV).to_f32() * k, lt[c], tint, nn[a], nn[b], nn[c]))
+    } else {
+        out.push(ui.engine.tri_inst(px[a], py[a], px[b], py[b], px[c], py[c], tc[a], tc[b], tc[c], 1.0, ui.engine.NO_CLIP, FL))
+    }
+}
+
+pub fn render(mut g: Game) {
+    g.out.clear()
+    g.fx.clear()
+    if !g.loaded { return }
+    relight(mut g)
+    let zoom = g.zoom
+    let shake = if g.shake > 0.0 { std.f32.sin(g.time * 70.0) * g.shake * 8.0 } else { 0.0 }
+    g.camx = (g.w + SIDE) * 0.5 + g.panx + shake
+    g.camy = g.h * 0.5 + g.pany - 56.0 * g.ky * zoom + 6.0 * g.kz * zoom
+    let dusk = smooth01((HIGH - g.tide) / 3.4)
+    let tr = 1.0 - 0.30 * dusk
+    let tg = 1.0 - 0.20 * dusk
+    let tb = 1.0 - 0.02 * dusk
+    let deep = ui.Color.from_rgb(0x1b4a66u32, 1.0)
+    let shal = ui.Color.from_rgb(0x74c2b4u32, 1.0)
+    let bgr = deep.r * 0.95
+    let bgg = deep.g * 0.95
+    let bgb = deep.b * 0.95
+    let bgc = rgba(bgr * tr, bgg * tg, bgb * tb, 1.0)
+    rect(mut g.out, 0.0, 0.0, g.w, g.h, bgc)
+    if g.soltex {
+        for j in 0..g.out.len() { g.out[j] = ui.engine.tri_depth(g.out[j], -299.0, -299.0, -299.0) }
+    }
+
+    if g.soltex {
+        let wpk0 = ((g.time - std.f32.floor(g.time / 4096.0) * 4096.0) * 4096.0).to_u32() + std.f32.clamp(dusk * 255.0, 0.0, 255.0).to_u32() * 16777216u32
+        let (x0, y0) = scr(g, -400.0, -400.0, g.tide)
+        let (x1, y1) = scr(g, 456.0, -400.0, g.tide)
+        let (x2, y2) = scr(g, 456.0, 456.0, g.tide)
+        let (x3, y3) = scr(g, -400.0, 456.0, g.tide)
+        let lo = -400.0 / 56.0
+        let hi = 456.0 / 56.0
+        g.out.push(ui.engine.tri_water(x0, y0, x1, y1, x2, y2, lo, lo, 6.0, hi, lo, 6.0, hi, hi, 6.0, wpk0, -240.0, -240.0, -240.0))
+        g.out.push(ui.engine.tri_water(x0, y0, x2, y2, x3, y3, lo, lo, 6.0, hi, hi, 6.0, lo, hi, 6.0, wpk0, -240.0, -240.0, -240.0))
+    }
+
+    let nfv = FV * FV
+    let px: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let py: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let wy: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let dep: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let tc: Vec<ui.Color> = Vec.with_capacity<ui.Color>(nfv)
+    let wc: Vec<ui.Color> = Vec.with_capacity<ui.Color>(nfv)
+    let lt: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let nn: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let wn: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let tex = g.soltex
+    let tint = pack_tint(tr, tg, tb, g.wither)
+    let wpk = ((g.time - std.f32.floor(g.time / 4096.0) * 4096.0) * 4096.0).to_u32() + std.f32.clamp(dusk * 255.0, 0.0, 255.0).to_u32() * 16777216u32
+    let tm = g.time
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let i = fy * FV + fx
+            let x = fx.to_f32() / FSF
+            let y = fy.to_f32() / FSF
+            let h = g.fh[i]
+            let (sx, sy) = scr(g, x, y, h)
+            let rough = g.tide - h
+            let n = if !tex && rough > -0.4 && (rough < 0.9 || (fx % 2u64 == 0u64 && fy % 2u64 == 0u64)) { vnoise(x * 0.42 + tm * 0.22, y * 0.42 + tm * 0.1, 31u64) * vnoise(x * 0.95 - tm * 0.17, y * 0.95 + tm * 0.26, 37u64) } else { 0.25 }
+            let wl = g.tide + 0.1 * (n - 0.25)
+            let d = wl - h
+            px.push(sx)
+            py.push(sy)
+            wy.push(sy - d * g.kz * zoom)
+            if tex {
+                nn.push(nof(g, sy, h))
+                wn.push(nof(g, sy - d * g.kz * zoom, wl) + 0.1)
+            }
+            dep.push(d)
+            let wetk = 1.0 - 0.3 * smooth01((d + 0.35) / 0.35)
+            let b = g.fbase[i]
+            let l = g.flit[i] * wetk
+            let kw = g.wither * std.f32.clamp((b.y - b.x) * 6.0, 0.0, 1.0)
+            let grey = (b.x + b.y + b.z) * 0.36
+            let br = (b.x + (grey - b.x) * 0.7 * kw) * (1.0 - 0.22 * kw)
+            let bg = (b.y + (grey - b.y) * 0.7 * kw) * (1.0 - 0.22 * kw)
+            let bb = (b.z + (grey - b.z) * 0.7 * kw) * (1.0 - 0.22 * kw)
+            tc.push(rgba(br * l * tr, bg * l * tg, bb * l * tb, 1.0))
+            lt.push(l)
+            if d > 0.0 {
+                let kd = smooth01(d / 2.4)
+                let sp = 0.9 + 0.42 * n
+                let a = std.f32.min(0.96, 0.32 + d * 0.40) * smooth01(d / 0.16)
+                let fn2 = if d < 0.3 { vnoise(x * 1.9 + tm * 0.4, y * 1.9 - tm * 0.3, 41u64) } else { 0.0 }
+                let foam = std.f32.max(0.0, 1.0 - d / 0.3) * smooth01(d / 0.04) * (0.35 + 0.9 * fn2)
+                let r = (shal.r + (deep.r - shal.r) * kd) * sp
+                let gg = (shal.g + (deep.g - shal.g) * kd) * sp
+                let bb = (shal.b + (deep.b - shal.b) * kd) * sp
+                let edge = std.f32.min(std.f32.min(x, y), std.f32.min(56.0 - x, 56.0 - y))
+                let ke = smooth01(edge / 5.0)
+                let fr = r + (0.9 - r) * foam * 0.8
+                let fg = gg + (0.95 - gg) * foam * 0.8
+                let fb = bb + (0.95 - bb) * foam * 0.8
+                let aa = std.f32.max(a, foam * 0.55)
+                wc.push(rgba((bgr + (fr - bgr) * ke) * tr, (bgg + (fg - bgg) * ke) * tg, (bgb + (fb - bgb) * ke) * tb, aa + (1.0 - aa) * (1.0 - ke)))
+            } else {
+                wc.push(rgba(shal.r * tr, shal.g * tg, shal.b * tb, 0.0))
+            }
+        }
+    }
+
+    let keys: Vec<f32> = []
+    let typ: Vec<u64> = []
+    let idx: Vec<u64> = []
+    let maxd = (2u64 * FN - 2u64).to_f32()
+    let bu1: Vec<f32> = []
+    let bv1: Vec<f32> = []
+    let bw0: Vec<f32> = []
+    let bw1: Vec<f32> = []
+    let bkey: Vec<f32> = []
+    for i in 0..g.decor.len() {
+        let d = g.decor[i]
+        let (u, v) = view_uv(g, d.x, d.y)
+        if d.kind <= 1u64 {
+            let (hx0, hx1, hy0, hy1): (f32, f32, f32, f32) = if d.kind == 0u64 {
+                (2.75, 2.75, 3.45, 5.85)
+            } else if (d.dir / 16u64) % 2u64 == 1u64 {
+                (2.25 * d.sc, 2.25 * d.sc, 1.85 * d.sc, 1.85 * d.sc)
+            } else {
+                (1.85 * d.sc, 1.85 * d.sc, 2.25 * d.sc, 2.25 * d.sc)
+            }
+            let (ua, va) = view_uv(g, d.x - hx0, d.y - hy0)
+            let (ub, vb) = view_uv(g, d.x + hx1, d.y + hy1)
+            let u0 = std.f32.min(ua, ub)
+            let u1 = std.f32.max(ua, ub)
+            let v0 = std.f32.min(va, vb)
+            let v1 = std.f32.max(va, vb)
+            let dg = std.f32.clamp(std.f32.floor(u1 * FSF) + std.f32.floor(v1 * FSF), 0.0, maxd)
+            let key = dg * 1000.0 + 400.0
+            bu1.push(u1)
+            bv1.push(v1)
+            bw0.push(u0 - v1)
+            bw1.push(u1 - v0)
+            bkey.push(key)
+            keys.push(key)
+        } else {
+            let rad: f32 = match d.kind { 6u64 => 0.6, 7u64 => 1.6, _ => 0.3 }
+            let dg = std.f32.clamp(std.f32.floor((u + rad) * FSF) + std.f32.floor((v + rad) * FSF), 0.0, maxd)
+            keys.push(dg * 1000.0 + u + v)
+        }
+        typ.push(0u64)
+        idx.push(i)
+    }
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        let (u, v) = view_uv(g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5)
+        let dg = std.f32.clamp(std.f32.floor((u + 0.5) * FSF) + std.f32.floor((v + 0.5) * FSF), 0.0, maxd)
+        keys.push(in_front(bu1, bv1, bw0, bw1, bkey, u, v, dg * 1000.0 + u + v))
+        typ.push(1u64)
+        idx.push(i)
+    }
+    for i in 0..g.zombies.len() {
+        let z = g.zombies[i]
+        let (u, v) = view_uv(g, z.x, z.y)
+        let dg = std.f32.clamp(std.f32.floor((u + 0.3) * FSF) + std.f32.floor((v + 0.3) * FSF), 0.0, maxd)
+        keys.push(in_front(bu1, bv1, bw0, bw1, bkey, u, v, dg * 1000.0 + u + v))
+        typ.push(2u64)
+        idx.push(i)
+    }
+    let ord = sort_order(keys)
+    let at = 0u64
+    let showok = g.pick >= 0i64 && g.phase != PH_LOST
+    let okm: Vec<bool> = []
+    if showok {
+        for c in 0..(N * N) { okm.push(can_build(g, g.pick.to_u64(), c)) }
+    }
+    let near: f32 = 99.0
+    for i in 0..g.zombies.len() {
+        near = std.f32.min(near, std.f32.hypot(g.zombies[i].x - 28.0, g.zombies[i].y - 28.0))
+    }
+    let alarm = std.f32.clamp((10.0 - near) / 5.0, 0.0, 1.0)
+    let thc = rgba(1.0, 0.16, 0.1, 0.42 + alarm * (0.3 + 0.2 * std.f32.sin(g.time * 9.0)))
+    let hasgore = g.gore.len() >= N * N
+    let okc = rgba(0.3, 1.0, 0.42, 0.3 + 0.08 * std.f32.sin(g.time * 3.0))
+
+    let mrg = 3.0 * zoom
+    let nb = FN / 2u64
+    let sea: Vec<bool> = Vec.with_capacity<bool>(nb * nb)
+    for by in 0..nb {
+        for bx in 0..nb {
+            let lowest: f32 = 99.0
+            for qy in 0..3u64 {
+                for qx in 0..3u64 { lowest = std.f32.min(lowest, dep[(by * 2u64 + qy) * FV + bx * 2u64 + qx]) }
+            }
+            sea.push(lowest > 0.5)
+        }
+    }
+    for dgi in 0..(2u64 * FN - 1u64) {
+        let lo = if dgi >= FN { dgi - (FN - 1u64) } else { 0u64 }
+        let hi = if dgi < FN { dgi } else { FN - 1u64 }
+        for cu in lo..(hi + 1u64) {
+            let cv = dgi - cu
+            let (fx, fy) = match g.rot {
+                0u64 => (cu, cv),
+                1u64 => (FN - 1u64 - cv, cu),
+                2u64 => (FN - 1u64 - cu, FN - 1u64 - cv),
+                _ => (cv, FN - 1u64 - cu),
+            }
+            let i00 = fy * FV + fx
+            let i10 = i00 + 1u64
+            let i01 = i00 + FV
+            let i11 = i01 + 1u64
+            let coarse = sea[(fy / 2u64) * nb + fx / 2u64]
+            let first = cu % 2u64 == 0u64 && cv % 2u64 == 0u64
+            let last = cu % 2u64 == 1u64 && cv % 2u64 == 1u64
+            if (coarse || tex) && (first || last) {
+                let j00 = (fy / 2u64) * 2u64 * FV + (fx / 2u64) * 2u64
+                let j10 = j00 + 2u64
+                let j01 = j00 + 2u64 * FV
+                let j11 = j01 + 2u64
+                if px[j00] > -mrg && px[j00] < g.w + mrg && wy[j00] > -mrg && wy[j00] < g.h + mrg + 14.0 * g.kz * zoom {
+                    if first && std.f32.min(std.f32.min(dep[j00], dep[j10]), std.f32.min(dep[j01], dep[j11])) < (if coarse { 1.7 } else { 2.6 }) {
+                        let l9: f32 = 99.0
+                        let h9: f32 = -99.0
+                        for qy in 0..3u64 {
+                            for qx in 0..3u64 {
+                                let dq = dep[j00 + qy * FV + qx]
+                                l9 = std.f32.min(l9, dq)
+                                h9 = std.f32.max(h9, dq)
+                            }
+                        }
+                        if tex && l9 < 0.9 && h9 > -0.9 {
+                            for qy in 0..2u64 {
+                                for qx in 0..2u64 {
+                                    let k00 = j00 + qy * FV + qx
+                                    gtri(mut g.out, tex, tint, px, py, tc, lt, nn, k00, k00 + 1u64, k00 + FV + 1u64)
+                                    gtri(mut g.out, tex, tint, px, py, tc, lt, nn, k00, k00 + FV + 1u64, k00 + FV)
+                                }
+                            }
+                        } else {
+                            gtri(mut g.out, tex, tint, px, py, tc, lt, nn, j00, j10, j11)
+                            gtri(mut g.out, tex, tint, px, py, tc, lt, nn, j00, j11, j01)
+                        }
+                    }
+                    if last && coarse && !tex {
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j10, j11)
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j11, j01)
+                    }
+                }
+            }
+            let sx = px[i00]
+            if !coarse && sx > -mrg && sx < g.w + mrg {
+                let dmin = std.f32.min(std.f32.min(dep[i00], dep[i10]), std.f32.min(dep[i01], dep[i11]))
+                let dmax = std.f32.max(std.f32.max(dep[i00], dep[i10]), std.f32.max(dep[i01], dep[i11]))
+                let sy = py[i00]
+                if dmin < 2.6 && sy > -mrg && sy < g.h + mrg {
+                    let mx = (px[i00] + px[i10] + px[i11] + px[i01]) * 0.25
+                    let my = (py[i00] + py[i10] + py[i11] + py[i01]) * 0.25
+                    let ax = px[i00] + grow(px[i00] - mx)
+                    let ay = py[i00] + grow(py[i00] - my)
+                    let bx = px[i10] + grow(px[i10] - mx)
+                    let by = py[i10] + grow(py[i10] - my)
+                    let cx = px[i11] + grow(px[i11] - mx)
+                    let cy = py[i11] + grow(py[i11] - my)
+                    let dx = px[i01] + grow(px[i01] - mx)
+                    let dy = py[i01] + grow(py[i01] - my)
+                    if !tex {
+                        g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, tc[i00], tc[i10], tc[i11], 1.0, ui.engine.NO_CLIP, FL))
+                        g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, tc[i00], tc[i11], tc[i01], 1.0, ui.engine.NO_CLIP, FL))
+                    }
+                    let o0 = g.out.len()
+                    if hasgore {
+                        let go = g.gore[(fy / FS) * N + fx / FS]
+                        if go > 0.03 {
+                            let gcol = rgba(0.4, 0.02, 0.03, std.f32.min(0.72, go))
+                            g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, gcol, gcol, gcol, 1.0, ui.engine.NO_CLIP, FL))
+                            g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, gcol, gcol, gcol, 1.0, ui.engine.NO_CLIP, FL))
+                        }
+                    }
+                    let gd = std.f32.hypot((fx.to_f32() + 0.5) / FSF - 28.0, (fy.to_f32() + 0.5) / FSF - 28.0)
+                    if gd >= 3.7 && gd < 4.15 {
+                        g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, thc, thc, thc, 1.0, ui.engine.NO_CLIP, FL))
+                        g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, thc, thc, thc, 1.0, ui.engine.NO_CLIP, FL))
+                    }
+                    if showok {
+                        let w00 = okw(okm, fx, fy)
+                        let w10 = okw(okm, fx + 1u64, fy)
+                        let w11 = okw(okm, fx + 1u64, fy + 1u64)
+                        let w01 = okw(okm, fx, fy + 1u64)
+                        if w00 + w10 + w11 + w01 > 0.01 {
+                            let c00 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w00 }
+                            let c10 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w10 }
+                            let c11 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w11 }
+                            let c01 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w01 }
+                            g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, c00, c10, c11, 1.0, ui.engine.NO_CLIP, FL))
+                            g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, c00, c11, c01, 1.0, ui.engine.NO_CLIP, FL))
+                        }
+                    }
+                    if tex {
+                        for j in o0..g.out.len() {
+                            g.out[j] = if (j - o0) % 2u64 == 0u64 { ui.engine.tri_depth(g.out[j], nn[i00] + 0.08, nn[i10] + 0.08, nn[i11] + 0.08) } else { ui.engine.tri_depth(g.out[j], nn[i00] + 0.08, nn[i11] + 0.08, nn[i01] + 0.08) }
+                        }
+                    }
+                }
+                let sw = wy[i00]
+                if !tex && dmax > 0.0 && sw > -mrg && sw < g.h + mrg {
+                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i10, i11)
+                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i11, i01)
+                }
+            }
+        }
+        let lim = (dgi + 1u64).to_f32() * 1000.0
+        let go = true
+        while go && at < ord.len() {
+            let j = ord[at]
+            if !tex && keys[j] < lim {
+                draw_obj(mut g, typ[j], idx[j], tr, tg, tb)
+                at = at + 1u64
+            } else {
+                go = false
+            }
+        }
+    }
+    if tex {
+        for j in ord { draw_obj(mut g, typ[j], idx[j], tr, tg, tb) }
+        let wm = mrg + 4.0 * zoom
+        for by in 0..nb {
+            for bx in 0..nb {
+                let j00 = by * 2u64 * FV + bx * 2u64
+                if px[j00] > -wm && px[j00] < g.w + wm && wy[j00] > -wm && wy[j00] < g.h + wm {
+                    let lo: f32 = 99.0
+                    let hi: f32 = -99.0
+                    for qy in 0..3u64 {
+                        for qx in 0..3u64 {
+                            let d = dep[j00 + qy * FV + qx]
+                            lo = std.f32.min(lo, d)
+                            hi = std.f32.max(hi, d)
+                        }
+                    }
+                    if hi > 0.0 && lo > 1.0 {
+                        let j11 = j00 + 2u64 * FV + 2u64
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j00 + 2u64, j11)
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j11, j00 + 2u64 * FV)
+                    } else if hi > 0.0 {
+                        for qy in 0..2u64 {
+                            for qx in 0..2u64 {
+                                let i00 = j00 + qy * FV + qx
+                                let i11 = i00 + FV + 1u64
+                                if std.f32.max(std.f32.max(dep[i00], dep[i00 + 1u64]), std.f32.max(dep[i00 + FV], dep[i11])) > 0.0 {
+                                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i00 + 1u64, i11)
+                                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i11, i00 + FV)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let ring: Vec<f32> = [-60.0, -60.0, 116.0, 0.0, -60.0, 56.0, 116.0, 116.0, -60.0, 0.0, 0.0, 56.0, 56.0, 0.0, 116.0, 56.0]
+        for q in 0..4u64 {
+            let ax = ring[q * 4u64]
+            let ay = ring[q * 4u64 + 1u64]
+            let bx = ring[q * 4u64 + 2u64]
+            let by = ring[q * 4u64 + 3u64]
+            let (x0, y0) = scr(g, ax, ay, g.tide)
+            let (x1, y1) = scr(g, bx, ay, g.tide)
+            let (x2, y2) = scr(g, bx, by, g.tide)
+            let (x3, y3) = scr(g, ax, by, g.tide)
+            let n0 = nof(g, y0, g.tide) + 0.1
+            let n1 = nof(g, y1, g.tide) + 0.1
+            let n2 = nof(g, y2, g.tide) + 0.1
+            let n3 = nof(g, y3, g.tide) + 0.1
+            g.out.push(ui.engine.tri_water(x0, y0, x1, y1, x2, y2, ax / 56.0, ay / 56.0, 6.0, bx / 56.0, ay / 56.0, 6.0, bx / 56.0, by / 56.0, 6.0, wpk, n0, n1, n2))
+            g.out.push(ui.engine.tri_water(x0, y0, x2, y2, x3, y3, ax / 56.0, ay / 56.0, 6.0, bx / 56.0, by / 56.0, 6.0, ax / 56.0, by / 56.0, 6.0, wpk, n0, n2, n3))
+        }
+        for j in 0..g.fx.len() { g.out.push(g.fx[j]) }
+    }
+    let drop = 9.0 * g.kz * zoom
+    let skirt = if tex { 0u64 } else { FN }
+    for k in 0..skirt {
+        for side in 0..2u64 {
+            let (au, av, bu, bv) = if side == 0u64 { (FN, k, FN, k + 1u64) } else { (k, FN, k + 1u64, FN) }
+            let (ax, ay) = match g.rot { 0u64 => (au, av), 1u64 => (FN - av, au), 2u64 => (FN - au, FN - av), _ => (av, FN - au) }
+            let (bx, by) = match g.rot { 0u64 => (bu, bv), 1u64 => (FN - bv, bu), 2u64 => (FN - bu, FN - bv), _ => (bv, FN - bu) }
+            let ia = ay * FV + ax
+            let ib = by * FV + bx
+            quad(mut g.out, px[ia], wy[ia] - 0.5, px[ib], wy[ib] - 0.5, px[ib], wy[ib] + drop, px[ia], wy[ia] + drop, bgc)
+        }
+    }
+    overlays(mut g, tr, tg, tb)
+    g.ntris = g.out.len()
+    if g.thumbs.len() < KINDS {
+        for k in 0..KINDS { g.thumbs.push([]) }
+    }
+    for k in 0..KINDS {
+        let th = thumb(mut g, k)
+        g.thumbs[k] = move th
+    }
+}
+
+fn lp(g: Game, sx: f32, sy: f32, k: f32, ang: f32, x: f32, y: f32, z: f32) -> (f32, f32) {
+    let (sn, cs) = std.f32.sin_cos(ang)
+    let rx = x * cs - y * sn
+    let ry = x * sn + y * cs
+    (sx + (rx - ry) * KX * k, sy + ((rx + ry) * g.ky - z * g.kz) * k)
+}
+
+fn bp(g: Game, x: f32, y: f32, z: f32, hx: f32, hy: f32, sc: f32, f: f32, s: f32, u: f32) -> (f32, f32) {
+    scr(g, x + (hx * f - hy * s) * sc, y + (hy * f + hx * s) * sc, z + u * sc)
+}
+
+fn bird(mut g: Game, x: f32, y: f32, z: f32, hx: f32, hy: f32, flap: f32, gull: bool, tr: f32, tg: f32, tb: f32) {
+    let sc: f32 = if gull { 0.8 } else { 0.7 }
+    let gz = std.f32.max(h_at(g, x, y), g.tide)
+    let (shx, shy) = scr(g, x, y, gz)
+    blob(mut g.out, shx, shy, sc * g.zoom * 0.55, sc * g.zoom * 0.3, 0.0, 0.02, 0.04, 0.16)
+    let body = if gull { rgba(0.95 * tr, 0.95 * tg, 0.95 * tb, 1.0) } else { rgba(0.07 * tr, 0.07 * tg, 0.08 * tb, 1.0) }
+    let tip = if gull { rgba(0.1 * tr, 0.1 * tg, 0.12 * tb, 1.0) } else { rgba(0.03, 0.03, 0.04, 1.0) }
+    let ch: f32 = if gull { 0.13 } else { 0.24 }
+    let (nx, ny) = bp(g, x, y, z, hx, hy, sc, 0.42, 0.0, 0.0)
+    let (lx, ly) = bp(g, x, y, z, hx, hy, sc, 0.14, 0.09, 0.0)
+    let (rx, ry) = bp(g, x, y, z, hx, hy, sc, 0.14, -0.09, 0.0)
+    let (ax, ay) = bp(g, x, y, z, hx, hy, sc, -0.25, 0.06, 0.0)
+    let (bx, by) = bp(g, x, y, z, hx, hy, sc, -0.25, -0.06, 0.0)
+    let (cx, cy) = bp(g, x, y, z, hx, hy, sc, -0.52, 0.11, 0.0)
+    let (dx, dy) = bp(g, x, y, z, hx, hy, sc, -0.52, -0.11, 0.0)
+    for w in 0..2u64 {
+        let ws: f32 = if w == 0u64 { 1.0 } else { -1.0 }
+        let sh = 0.62 + 0.1 * ws * flap
+        let wing = if gull { rgba(sh * tr, (sh + 0.03) * tg, (sh + 0.07) * tb, 1.0) } else { rgba(0.1 * sh * tr, 0.1 * sh * tg, 0.12 * sh * tb, 1.0) }
+        let (p0x, p0y) = bp(g, x, y, z, hx, hy, sc, 0.15, ws * 0.07, 0.0)
+        let (p1x, p1y) = bp(g, x, y, z, hx, hy, sc, -ch, ws * 0.07, 0.0)
+        let (p2x, p2y) = bp(g, x, y, z, hx, hy, sc, 0.2, ws * 0.5, 0.05 + 0.12 * flap)
+        let (p3x, p3y) = bp(g, x, y, z, hx, hy, sc, -ch + 0.03, ws * 0.5, 0.05 + 0.12 * flap)
+        let (p4x, p4y) = bp(g, x, y, z, hx, hy, sc, -0.1, ws * 1.08, 0.36 * flap)
+        let (p5x, p5y) = bp(g, x, y, z, hx, hy, sc, -ch - 0.06, ws * 0.92, 0.3 * flap)
+        g.out.push(ui.engine.tri_inst(p0x, p0y, p2x, p2y, p3x, p3y, wing, wing, wing, 1.0, ui.engine.NO_CLIP, FL))
+        g.out.push(ui.engine.tri_inst(p0x, p0y, p3x, p3y, p1x, p1y, wing, wing, wing, 1.0, ui.engine.NO_CLIP, FL))
+        g.out.push(ui.engine.tri_inst(p2x, p2y, p4x, p4y, p3x, p3y, wing, tip, wing, 1.0, ui.engine.NO_CLIP, FL))
+        if !gull { g.out.push(ui.engine.tri_inst(p3x, p3y, p4x, p4y, p5x, p5y, wing, tip, tip, 1.0, ui.engine.NO_CLIP, FL)) }
+    }
+    g.out.push(ui.engine.tri_inst(nx, ny, lx, ly, rx, ry, body, body, body, 1.0, ui.engine.NO_CLIP, FL))
+    g.out.push(ui.engine.tri_inst(lx, ly, rx, ry, bx, by, body, body, body, 1.0, ui.engine.NO_CLIP, FL))
+    g.out.push(ui.engine.tri_inst(lx, ly, bx, by, ax, ay, body, body, body, 1.0, ui.engine.NO_CLIP, FL))
+    g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, body, body, body, 1.0, ui.engine.NO_CLIP, FL))
+    g.out.push(ui.engine.tri_inst(bx, by, cx, cy, dx, dy, body, body, body, 1.0, ui.engine.NO_CLIP, FL))
+}
+
+fn ambient(mut g: Game, tr: f32, tg: f32, tb: f32) {
+    let zoom = g.zoom
+    let t = g.time
+    if g.scene == 0u64 || g.scene == 2u64 {
+        let houses = 0u64
+        for i in 0..g.decor.len() {
+            let d = g.decor[i]
+            if d.kind <= 1u64 {
+                let h = if d.kind == 0u64 { g.top } else { h_at(g, d.x, d.y) }
+                let (sx, sy) = scr(g, d.x, d.y, h - 0.05)
+                let k = zoom * d.sc
+                let ang = (view_dir(g, d.dir) % DIRS).to_f32() * DSTEP
+                if d.kind == 1u64 && g.scene == 0u64 {
+                    houses = houses + 1u64
+                    if houses % 3u64 == 1u64 && houses <= 7u64 {
+                        for p in 0..18u64 {
+                            let pf = p.to_f32()
+                            let v = t * 0.055 + pf / 18.0 + i.to_f32() * 0.37
+                            let ph = v - std.f32.floor(v)
+                            let (cx, cy) = lp(g, sx, sy, k, ang, 1.06, 0.0, 5.65 + ph * 5.2)
+                            let lean = (ph * ph * 2.2 + ph * 0.25 * std.f32.sin(t * 0.6 + ph * 7.0) + 0.14 * ph * std.f32.sin(pf * 12.9)) * k
+                            let r = (0.17 + 0.85 * ph) * k * (0.85 + 0.3 * std.f32.sin(pf * 7.3) * std.f32.sin(pf * 7.3))
+                            let a = 0.2 * (1.0 - ph) * (1.0 - ph) * std.f32.min(1.0, ph * 14.0)
+                            let c = 0.5 + 0.36 * ph
+                            blob(mut g.out, cx + lean, cy, r, r * 0.82, c * tr, c * tg, (c + 0.02) * tb, a)
+                            blob(mut g.out, cx + lean + r * 0.35, cy - r * 0.3, r * 0.7, r * 0.6, (c + 0.08) * tr, (c + 0.08) * tg, (c + 0.1) * tb, a * 0.8)
+                        }
+                    }
+                }
+                if d.kind == 0u64 && g.scene == 2u64 {
+                    let (lx, ly) = lp(g, sx, sy, k, ang, 0.0, -3.4, 9.1)
+                    let pulse = 0.75 + 0.25 * std.f32.sin(t * 3.0)
+                    blob(mut g.out, lx, ly, 1.5 * k, 1.5 * k, 1.0, 0.86, 0.45, 0.32 * pulse)
+                    for s in 0..2u64 {
+                        let a = t * 0.55 + s.to_f32() * 3.14159
+                        let (e1x, e1y) = lp(g, sx, sy, k, ang, 12.0 * std.f32.cos(a - 0.09), -3.4 + 12.0 * std.f32.sin(a - 0.09), 9.1)
+                        let (e2x, e2y) = lp(g, sx, sy, k, ang, 12.0 * std.f32.cos(a + 0.09), -3.4 + 12.0 * std.f32.sin(a + 0.09), 9.1)
+                        g.out.push(ui.engine.tri_inst(lx, ly, e1x, e1y, e2x, e2y, rgba(1.0, 0.92, 0.6, 0.34), rgba(1.0, 0.9, 0.55, 0.0), rgba(1.0, 0.9, 0.55, 0.0), 1.0, ui.engine.NO_CLIP, FL))
+                    }
+                }
+            }
+        }
+    }
+    if g.scene == 1u64 || g.scene == 5u64 {
+        let gull = g.scene == 5u64
+        for b in 0..3u64 {
+            let bf = b.to_f32()
+            let sg: f32 = if b % 2u64 == 0u64 { 1.0 } else { -1.0 }
+            let rad = 8.0 + bf * 3.5 + 1.5 * std.f32.sin(t * 0.13 + bf)
+            let th = (t * (0.17 + 0.03 * bf) + bf * 2.3) * sg
+            let x = 28.0 + 5.0 * std.f32.sin(bf * 2.1 + t * 0.021) + rad * std.f32.cos(th)
+            let y = 28.0 + 5.0 * std.f32.cos(bf * 1.7 + t * 0.017) + rad * 0.8 * std.f32.sin(th)
+            let z = 10.0 + bf * 1.4 + 0.8 * std.f32.sin(t * 0.3 + bf * 1.9)
+            let tx = -std.f32.sin(th) * sg
+            let ty = 0.8 * std.f32.cos(th) * sg
+            let tl = std.f32.max(0.001, std.f32.hypot(tx, ty))
+            let beat = std.f32.sin(t * (if gull { 5.5 } else { 7.5 }) + bf * 1.3)
+            let burst = std.f32.max(0.0, std.f32.min(1.0, std.f32.sin(t * 0.45 + bf * 2.0) * 3.0))
+            let flap = if gull { 0.22 + (beat - 0.22) * burst } else { beat }
+            bird(mut g, x, y, z, tx / tl, ty / tl, flap, gull, tr, tg, tb)
+        }
+    }
+}
+
+fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
+    let zoom = g.zoom
+    ambient(mut g, tr, tg, tb)
+    if g.phase == PH_BUILD || g.phase == PH_EBB {
+        let pulse = 0.55 + 0.35 * std.f32.sin(g.time * 3.0)
+        for i in 0..g.route.len() {
+            let c = g.route[i]
+            let x = (c % N).to_f32() + 0.5
+            let y = (c / N).to_f32() + 0.5
+            let (sx, sy) = scr(g, x, y, std.f32.max(g.hc[c], g.tide) + 0.1)
+            let ph = std.f32.rem_euclid(g.time * 1.4 - i.to_f32() * 0.33, 3.0)
+            let a = if ph < 1.0 { 0.9 } else { 0.4 }
+            diamond(mut g.out, sx, sy, 0.28 * zoom, 0.16 * zoom, rgba(1.0, 0.6, 0.15, a * pulse))
+        }
+    }
+    for i in 0..g.wrecks.len() {
+        let c = g.wrecks[i]
+        let open = if g.phase == PH_BUILD { g.wopen[i] } else { g.dist[c] < INF }
+        if open && g.phase != PH_WON && g.phase != PH_LOST && g.phase != PH_CLEAN {
+            let x = (c % N).to_f32() + 0.5
+            let y = (c / N).to_f32() + 0.5
+            let (sx, sy) = scr(g, x, y, std.f32.max(g.hc[c], g.tide) + 5.0 + 0.3 * std.f32.sin(g.time * 3.0))
+            diamond(mut g.out, sx, sy, 9.0, 12.0, rgba(0.1, 0.02, 0.02, 0.85))
+            diamond(mut g.out, sx, sy, 6.5, 9.0, rgba(0.95, 0.2, 0.15, 1.0))
+            rect(mut g.out, sx - 1.2, sy - 5.0, 2.4, 6.0, rgba(1.0, 1.0, 1.0, 1.0))
+            rect(mut g.out, sx - 1.2, sy + 2.5, 2.4, 2.4, rgba(1.0, 1.0, 1.0, 1.0))
+        }
+    }
+    let (jx, jy0) = scr(g, 28.0, 28.0, g.top)
+    let jy = jy0 - 13.0 * g.kz * g.zoom
+    let sw = std.f32.max(7.0, 0.42 * g.zoom)
+    let sh = std.f32.max(10.0, 0.6 * g.zoom)
+    let tot = 20.0 * sw + 19.0 * 2.0
+    let hit = if g.shake > 0.0 { 1.0 } else { 0.0 }
+    rect(mut g.out, jx - tot * 0.5 - 5.0, jy - 5.0, tot + 10.0, sh + 10.0, rgba(0.03 + 0.9 * hit, 0.05, 0.07, 0.88))
+    let hpn = if g.hp > 0i64 { g.hp.to_u64() } else { 0u64 }
+    for i in 0..20u64 {
+        let x = jx - tot * 0.5 + i.to_f32() * (sw + 2.0)
+        let c = if i >= hpn { rgba(0.2, 0.22, 0.25, 1.0) } else if hpn > 12u64 { rgba(0.35, 0.85, 0.4, 1.0) } else if hpn > 5u64 { rgba(1.0, 0.68, 0.15, 1.0) } else { rgba(1.0, 0.2, 0.15, 0.7 + 0.3 * std.f32.sin(g.time * 8.0)) }
+        rect(mut g.out, x, jy, sw, sh, c)
+    }
+    if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() {
+        let t = g.towers[g.sel.to_u64()]
+        let rad = t_reach(t)
+        ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, rad, 2.0, rgba(1.0, 0.95, 0.6, 0.85))
+        cell_quad(mut g, t.cx, t.cy, rgba(1.0, 0.95, 0.6, 0.3))
+    }
+    if g.hov && g.phase != PH_WON && g.phase != PH_LOST {
+        if g.pick >= 0i64 {
+            let kind = g.pick.to_u64()
+            let ok = can_build(g, kind, g.hy * N + g.hx) && g.coins >= price(g, kind)
+            let c = if ok { rgba(0.3, 1.0, 0.4, 0.45) } else { rgba(1.0, 0.25, 0.2, 0.45) }
+            cell_quad(mut g, g.hx, g.hy, c)
+            ground_ring(mut g, g.hx.to_f32() + 0.5, g.hy.to_f32() + 0.5, t_range(kind), 1.6, if ok { rgba(0.8, 1.0, 0.8, 0.8) } else { rgba(1.0, 0.6, 0.6, 0.6) })
+        } else if tower_at(g, g.hx, g.hy) >= 0i64 {
+            cell_quad(mut g, g.hx, g.hy, rgba(1.0, 1.0, 1.0, 0.25))
+        }
+    }
+    for i in 0..g.rings.len() {
+        let r = g.rings[i]
+        if r.t > 0.0 {
+            let k = r.t / r.max
+            ground_ring(mut g, r.x, r.y, r.rad * k, 3.0, rgba(1.0, 0.85, 0.3, (1.0 - k) * 0.9))
+        }
+    }
+    for i in 0..g.towers.len() {
+        if g.towers[i].kind == T_PHARE { phare_fx(mut g, i) }
+    }
+    for i in 0..g.shots.len() {
+        let s = g.shots[i]
+        let f = std.f32.clamp(s.t / s.dur, 0.0, 1.0)
+        if s.kind == 0u64 {
+            let f0 = std.f32.max(0.0, f - 0.4)
+            let (ax, ay) = scr(g, s.sx + (s.tx - s.sx) * f0, s.sy + (s.ty - s.sy) * f0, s.sz + (s.tz - s.sz) * f0)
+            let (bx, by) = scr(g, s.sx + (s.tx - s.sx) * f, s.sy + (s.ty - s.sy) * f, s.sz + (s.tz - s.sz) * f)
+            line(mut g.out, ax, ay, bx, by, 2.2, rgba(0.95, 0.92, 0.8, 0.95))
+        } else {
+            let x = s.sx + (s.tx - s.sx) * f
+            let y = s.sy + (s.ty - s.sy) * f
+            let arc = (1.5 + s.dur * 3.0) * 4.0 * f * (1.0 - f)
+            let z = s.sz + (s.tz - s.sz) * f + arc
+            let (gx, gy) = scr(g, x, y, std.f32.max(h_at(g, x, y), g.tide) + 0.05)
+            blob(mut g.out, gx, gy, 0.45 * zoom, 0.26 * zoom, 0.0, 0.0, 0.0, 0.45)
+            let (bx, by) = scr(g, x, y, z)
+            diamond(mut g.out, bx, by, 0.24 * zoom, 0.24 * zoom, rgba(0.07, 0.07, 0.08, 1.0))
+            diamond(mut g.out, bx - 0.05 * zoom, by - 0.06 * zoom, 0.09 * zoom, 0.09 * zoom, rgba(0.45, 0.45, 0.5, 1.0))
+        }
+    }
+    for i in 0..g.parts.len() {
+        let p = g.parts[i]
+        let (sx, sy) = scr(g, p.x, p.y, p.z)
+        let k = 1.0 - p.life / p.max
+        let sz = p.size * zoom * 0.5 * (0.5 + 0.5 * k)
+        diamond(mut g.out, sx, sy, sz, sz, rgba(p.r * tr, p.g * tg, p.b * tb, std.f32.min(1.0, k * 1.6)))
+    }
+    for i in 0..g.zombies.len() {
+        let z = g.zombies[i]
+        if z.state == Z_WALK && z.hp < z.maxhp {
+            let (sx, sy) = scr(g, z.x, z.y, h_at(g, z.x, z.y) + 2.15 * z_scale(z.kind))
+            let w = if z.kind >= 2u64 { 26.0 } else { 18.0 }
+            rect(mut g.out, sx - w * 0.5 - 1.0, sy - 1.0, w + 2.0, 5.0, rgba(0.0, 0.0, 0.0, 0.7))
+            let f = std.f32.clamp(z.hp / z.maxhp, 0.0, 1.0)
+            rect(mut g.out, sx - w * 0.5, sy, w * f, 3.0, rgba(1.0 - f * 0.8, 0.25 + f * 0.6, 0.15, 1.0))
+        }
+        if z.lure > 0.0 && z.state == Z_WALK {
+            let (sx, sy) = scr(g, z.x, z.y, h_at(g, z.x, z.y) + 2.6 * z_scale(z.kind))
+            diamond(mut g.out, sx, sy, 3.5, 3.5, rgba(1.0, 0.85, 0.3, 0.95))
+        }
+    }
+    gauge(mut g)
+}
+
+fn gauge(mut g: Game) {
+    let x = g.w - 54.0
+    let y0: f32 = 92.0
+    let hgt: f32 = 230.0
+    let top: f32 = 5.0
+    rect(mut g.out, x - 8.0, y0 - 10.0, 46.0, hgt + 20.0, rgba(0.04, 0.07, 0.1, 0.78))
+    rect(mut g.out, x, y0, 14.0, hgt, rgba(0.14, 0.17, 0.2, 1.0))
+    let lv = std.f32.clamp(g.tide / top, 0.0, 1.0)
+    rect(mut g.out, x, y0 + hgt * (1.0 - lv), 14.0, hgt * lv, rgba(0.2, 0.55, 0.75, 1.0))
+    rect(mut g.out, x, y0 + hgt * (1.0 - lv), 14.0, 2.0, rgba(0.85, 0.95, 1.0, 1.0))
+    let crest: [f32; 5] = [3.5, 2.9, 2.2, 1.5, 1.0]
+    for i in 0..5u64 {
+        let cy = y0 + hgt * (1.0 - crest[i] / top)
+        let open = g.tide < crest[i] + 0.3
+        let c = if open { rgba(1.0, 0.35, 0.2, 1.0) } else { rgba(0.75, 0.72, 0.6, 1.0) }
+        rect(mut g.out, x + 16.0, cy - 1.5, 12.0, 3.0, c)
+        diamond(mut g.out, x + 31.0, cy, 3.5, 3.5, c)
+    }
+    if g.phase != PH_WON && g.phase != PH_LOST {
+        let ly = y0 + hgt * (1.0 - wave_low(g.wave) / top)
+        rect(mut g.out, x - 6.0, ly - 1.0, 20.0, 2.0, rgba(1.0, 0.75, 0.2, 1.0))
+        tri1(mut g.out, x - 8.0, ly - 5.0, x - 2.0, ly, x - 8.0, ly + 5.0, rgba(1.0, 0.75, 0.2, 1.0))
+    }
+}

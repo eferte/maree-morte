@@ -1,0 +1,205 @@
+namespace zombies
+
+pub const KX: f32 = 0.7071
+pub const KY: f32 = 0.4082
+pub const KZ: f32 = 0.8165
+pub const DIRS: u64 = 64u64
+pub const DSTEP: f32 = 0.09817477
+pub const SLOTS: u64 = 512u64
+
+@derive(Copy) pub struct V3 { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+@derive(Copy) pub struct MTri { a: u64, b: u64, c: u64, r: f32, g: f32, bl: f32, dbl: bool, lay: f32 }
+pub struct Mesh { frames: u64 = 0u64, nv: u64 = 0u64, verts: Vec<V3> = [], tris: Vec<MTri> = [] }
+@derive(Copy) pub struct STri { ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, r: f32, g: f32, b: f32, da: f32, db: f32, dc: f32, ua: f32, va: f32, ub: f32, vb: f32, uc: f32, vc: f32, m: u32 }
+pub struct Sprite { ok: bool = false, tris: Vec<STri> = [] }
+
+pub fn u16_at(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1u64].to_u64() * 256u64 }
+
+pub fn i16_at(b: [u8], at: u64) -> f32 {
+    let v = u16_at(b, at).to_i64()
+    let s = if v >= 32768i64 { v - 65536i64 } else { v }
+    s.to_f32()
+}
+
+pub fn lin(c: u8) -> f32 { ui.Color.srgb(c, c, c, 1.0).r }
+
+pub fn load_mesh(b: [u8]) -> Mesh {
+    let m = Mesh {}
+    if b.len() < 10u64 { return m }
+    let frames = u16_at(b, 4u64)
+    let nv = u16_at(b, 6u64)
+    let nt = u16_at(b, 8u64)
+    if b.len() < 10u64 + frames * nv * 6u64 + nt * 10u64 { return m }
+    let at = 10u64
+    for i in 0..(frames * nv) {
+        m.verts.push(V3 { x: i16_at(b, at) / 256.0, y: i16_at(b, at + 2u64) / 256.0, z: i16_at(b, at + 4u64) / 256.0 })
+        at = at + 6u64
+    }
+    for i in 0..nt {
+        m.tris.push(MTri {
+            a: u16_at(b, at), b: u16_at(b, at + 2u64), c: u16_at(b, at + 4u64),
+            r: lin(b[at + 6u64]), g: lin(b[at + 7u64]), bl: lin(b[at + 8u64]), dbl: (b[at + 9u64] & 1u8) != 0u8, lay: ((b[at + 9u64] >> 1u8) & 3u8).to_f32(),
+        })
+        at = at + 10u64
+    }
+    m.frames = frames
+    m.nv = nv
+    m
+}
+
+pub fn sort_order(keys: Vec<f32>) -> Vec<u64> {
+    let n = keys.len()
+    let ord: Vec<u64> = Vec.with_capacity<u64>(n)
+    for i in 0..n { ord.push(i) }
+    let gap = n / 2u64
+    while gap > 0u64 {
+        for i in gap..n {
+            let t = ord[i]
+            let kt = keys[t]
+            let j = i
+            while j >= gap && keys[ord[j - gap]] > kt {
+                ord[j] = ord[j - gap]
+                j = j - gap
+            }
+            ord[j] = t
+        }
+        gap = gap / 2u64
+    }
+    ord
+}
+
+fn d2(a: V3, b: V3) -> f32 { (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z) }
+fn mid(a: V3, b: V3) -> V3 { V3 { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, z: (a.z + b.z) * 0.5 } }
+
+fn mat_of(r: f32, g: f32, b: f32) -> u32 {
+    let lum = (r + g + b) / 3.0
+    if g > r * 1.12 && g > b * 1.12 { return 8u32 }
+    if r > 1.5 * g && r > 1.5 * b && r > 0.12 { return 1u32 }
+    if b > r * 1.15 && lum < 0.16 { return 2u32 }
+    if r > g && g > b && r > 1.25 * b && lum < 0.12 { return 5u32 }
+    let spread = std.f32.max(r, std.f32.max(g, b)) - std.f32.min(r, std.f32.min(g, b))
+    if spread < 0.45 * lum + 0.02 && lum > 0.1 { return if lum > 0.55 { 3u32 } else { 4u32 } }
+    0u32
+}
+
+fn uv_of(p: V3, sn: f32, cs: f32, hx: f32, hy: f32, kv: f32, flat: bool) -> (f32, f32) {
+    if flat { (p.x * cs + p.y * sn + 0.6 * p.z * kv, p.y * cs - p.x * sn + 0.6 * p.z * kv) } else { (p.x * hx + p.y * hy, p.z * kv) }
+}
+
+fn hidden(hide: u64, r: f32, g: f32, a: V3, b: V3, c: V3) -> bool {
+    if hide == 1u64 {
+        let far = std.f32.max(std.f32.hypot(a.x, a.z - 6.2), std.f32.max(std.f32.hypot(b.x, b.z - 6.2), std.f32.hypot(c.x, c.z - 6.2)))
+        return std.f32.max(a.y, std.f32.max(b.y, c.y)) < -4.97 && far > 0.5
+    }
+    if hide == 2u64 { return r > 2.0 * g && std.f32.min(a.z, std.f32.min(b.z, c.z)) > 10.3 }
+    if hide == 3u64 { return r > 2.0 * g && std.f32.min(a.z, std.f32.min(b.z, c.z)) > 5.2 && std.f32.min(a.y, std.f32.min(b.y, c.y)) > 4.9 }
+    if hide == 4u64 { return r + g > 0.55 }
+    false
+}
+
+pub fn bake(m: Mesh, frame: u64, ang: f32, ky: f32, kz: f32, split: f32, mats: u64, hide: u64) -> Vec<STri> {
+    let ch = kz * 0.7071
+    let cv = ky * 1.4142
+    let out: Vec<STri> = []
+    if m.nv == 0u64 { return out }
+    let (sn, cs) = std.f32.sin_cos(ang)
+    let base = (frame % m.frames) * m.nv
+    let pts: Vec<V3> = Vec.with_capacity<V3>(m.nv)
+    for i in 0..m.nv {
+        let p = m.verts[base + i]
+        pts.push(V3 { x: p.x * cs - p.y * sn, y: p.x * sn + p.y * cs, z: p.z })
+    }
+    let keys: Vec<f32> = []
+    let tmp: Vec<STri> = []
+    for t in m.tris {
+        let a = pts[t.a]
+        let b = pts[t.b]
+        let c = pts[t.c]
+        let ux = b.x - a.x
+        let uy = b.y - a.y
+        let uz = b.z - a.z
+        let vx = c.x - a.x
+        let vy = c.y - a.y
+        let vz = c.z - a.z
+        let nx = uy * vz - uz * vy
+        let ny = uz * vx - ux * vz
+        let nz = ux * vy - uy * vx
+        let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+        if len > 0.000001 && !hidden(hide, t.r, t.g, m.verts[base + t.a], m.verts[base + t.b], m.verts[base + t.c]) {
+            let facing = (nx * ch + ny * ch + nz * cv) / len
+            if facing > 0.0 || t.dbl {
+                let sg: f32 = if facing > 0.0 { 1.0 } else { -1.0 }
+                let rock = mats == 3u64
+                let gx = (a.x + b.x + c.x) / 3.0
+                let gy = (a.y + b.y + c.y) / 3.0
+                let gz = (a.z + b.z + c.z) / 3.0 - 0.15
+                let gl = std.f32.max(0.0001, std.f32.sqrt(gx * gx + gy * gy + gz * gz))
+                let rk: f32 = if rock { 0.6 } else { 0.0 }
+                let lx = nx / len * (1.0 - rk) + gx / gl * rk
+                let ly = ny / len * (1.0 - rk) + gy / gl * rk
+                let lz = nz / len * (1.0 - rk) + gz / gl * rk
+                let l = std.f32.max(0.0, sg * (lx * 0.25 + ly * 0.62 + lz * 0.74))
+                let lit = if rock { 0.56 + 0.52 * l } else { 0.40 + 0.74 * l }
+                let lb: f32 = if t.lay > 2.5 { 0.25 } else { t.lay * 0.04 }
+                let boat = mats == 2u64
+                let cloth = boat && (t.r + t.g + t.bl) > 0.7
+                let plank = boat && !cloth && t.r > t.g && t.g > t.bl && t.r > 1.3 * t.bl
+                let hull = plank && t.r > 0.06
+                let mm = if plank { 6u32 } else if cloth { 7u32 } else if mats == 1u64 { mat_of(t.r, t.g, t.bl) } else if mats == 3u64 { 9u32 } else { 0u32 }
+                let cr = if rock { 0.3 } else if hull { 0.135 } else if cloth { 0.68 } else { t.r }
+                let cg = if rock { 0.29 } else if hull { 0.078 } else if cloth { 0.62 } else { t.g }
+                let cb = if rock { 0.27 } else if hull { 0.040 } else if cloth { 0.46 } else { t.bl }
+                let hl = std.f32.sqrt(nx * nx + ny * ny)
+                let flat = rock || hl < 0.3 * len
+                let hx = if flat { 0.0 } else { -ny / hl }
+                let hy = if flat { 0.0 } else { nx / hl }
+                let kv = if rock { 1.0 } else if flat { 0.0 } else { len / hl }
+                let work: Vec<V3> = [a, b, c]
+                while work.len() >= 3u64 {
+                    let n = work.len()
+                    let p = work[n - 3u64]
+                    let q = work[n - 2u64]
+                    let w = work[n - 1u64]
+                    work.truncate(n - 3u64)
+                    let e0 = d2(p, q)
+                    let e1 = d2(q, w)
+                    let e2 = d2(w, p)
+                    let big = std.f32.max(e0, std.f32.max(e1, e2))
+                    if split > 0.0 && big > split && tmp.len() < 30000u64 {
+                        if big == e0 {
+                            let m = mid(p, q)
+                            work.push(p); work.push(m); work.push(w)
+                            work.push(m); work.push(q); work.push(w)
+                        } else if big == e1 {
+                            let m = mid(q, w)
+                            work.push(p); work.push(q); work.push(m)
+                            work.push(p); work.push(m); work.push(w)
+                        } else {
+                            let m = mid(w, p)
+                            work.push(p); work.push(q); work.push(m)
+                            work.push(m); work.push(q); work.push(w)
+                        }
+                    } else {
+                        tmp.push(STri {
+                            ax: (p.x - p.y) * KX, ay: (p.x + p.y) * ky - p.z * kz,
+                            bx: (q.x - q.y) * KX, by: (q.x + q.y) * ky - q.z * kz,
+                            cx: (w.x - w.y) * KX, cy: (w.x + w.y) * ky - w.z * kz,
+                            r: cr * lit, g: cg * lit, b: cb * lit,
+                            da: (p.x + p.y) * kz + 2.0 * p.z * ky + lb,
+                            db: (q.x + q.y) * kz + 2.0 * q.z * ky + lb,
+                            dc: (w.x + w.y) * kz + 2.0 * w.z * ky + lb,
+                            ua: uv_of(p, sn, cs, hx, hy, kv, flat).0, va: uv_of(p, sn, cs, hx, hy, kv, flat).1,
+                            ub: uv_of(q, sn, cs, hx, hy, kv, flat).0, vb: uv_of(q, sn, cs, hx, hy, kv, flat).1,
+                            uc: uv_of(w, sn, cs, hx, hy, kv, flat).0, vc: uv_of(w, sn, cs, hx, hy, kv, flat).1,
+                            m: mm,
+                        })
+                        keys.push((p.x + p.y + q.x + q.y + w.x + w.y) * ch + (p.z + q.z + w.z) * cv + (if t.lay > 2.5 { 2.4 } else { t.lay * 1000.0 }))
+                    }
+                }
+            }
+        }
+    }
+    let ord = sort_order(keys)
+    for i in ord { out.push(tmp[i]) }
+    out
+}

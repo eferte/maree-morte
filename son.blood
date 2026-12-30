@@ -1,0 +1,107 @@
+namespace zombies
+
+extern service Mci {
+    fn send(@ptr cmd: [u8], @ptr ret: Option<[u8]>, n: u32, h: u64) -> u32 = "mciSendStringA"
+}
+
+extern service Sol {
+    fn set(scene: u32, lod: u32, up: u32) -> u32 = "bm_ground"
+    fn size() -> u32 = "bm_size"
+}
+
+pub fn mci(cmd: str) -> u32 needs { Mci } {
+    let b: Vec<u8> = []
+    let src: [u8] = cmd
+    for i in 0..src.len { b.push(src[i]) }
+    b.push(0u8)
+    Mci.send(b, .None, 0u32, 0u64)
+}
+
+pub const NSFX: u64 = 25u64
+pub const VOICES: u64 = 3u64
+pub const NMUS: u64 = 5u64
+
+fn sfx_name(i: u64) -> str {
+    match i {
+        0u64 => "arbalete", 1u64 => "bombarde", 2u64 => "explosion", 3u64 => "plouf", 4u64 => "cloche", 5u64 => "pose", 6u64 => "vente",
+        7u64 => "amelioration", 8u64 => "refus", 9u64 => "noye", 10u64 => "abbaye", 11u64 => "niveau", 12u64 => "maree", 13u64 => "repoussee",
+        14u64 => "defaite", 15u64 => "clic", 16u64 => "feu", 17u64 => "filet", 18u64 => "ecluse", 19u64 => "glas", 20u64 => "trebuchet",
+        21u64 => "baliste", 22u64 => "orgue", 23u64 => "phare", _ => "herse",
+    }
+}
+
+fn sfx_gap(i: u64) -> u64 {
+    match i { 0u64 => 90u64, 22u64 => 110u64, 9u64 => 140u64, 16u64 => 450u64, 2u64 => 120u64, 3u64 => 120u64, 10u64 => 250u64, 23u64 => 520u64, 24u64 => 420u64, _ => 50u64 }
+}
+
+pub fn snd_init(mut g: Game) needs { Mci } {
+    for i in 0..NSFX {
+        for v in 0..VOICES {
+            let _ = mci("open \"${g.root}assets/sons/son_${sfx_name(i)}.wav\" type mpegvideo alias s${i}v${v}")
+        }
+        g.snd_last.push(0u64)
+        g.snd_voice.push(0u64)
+    }
+    for i in 0..NMUS {
+        let _ = mci("open \"${g.root}assets/sons/air_calme${i}.wav\" type mpegvideo alias mc${i}")
+        let _ = mci("open \"${g.root}assets/sons/air_assaut${i}.wav\" type mpegvideo alias mt${i}")
+        let _ = mci("setaudio mc${i} volume to 0")
+        let _ = mci("setaudio mt${i} volume to 0")
+    }
+    let _ = mci("play mc0 repeat")
+    g.snd_ok = true
+}
+
+fn key_of(k: u64) -> u64 { if k == 0u64 { 0u64 } else { (k - 1u64) % 10000u64 } }
+
+pub fn snd_tick(mut g: Game, dt: f32, now_ms: u64) needs { Mci } {
+    if !g.snd_ok { snd_init(mut g) }
+    if g.phase == PH_LOST && !g.lost_snd {
+        g.lost_snd = true
+        sfx(mut g, 14u64)
+    }
+    if g.phase != PH_LOST { g.lost_snd = false }
+    if g.sset != g.slev {
+        g.sset = g.slev
+        for i in 0..NSFX {
+            for v in 0..VOICES { let _ = mci("setaudio s${i}v${v} volume to ${g.slev * 100u64}") }
+        }
+    }
+    for k in 0..g.snd.len() {
+        let i = g.snd[k]
+        if g.sounds && g.slev > 0u64 && i < NSFX && now_ms >= g.snd_last[i] + sfx_gap(i) {
+            g.snd_last[i] = now_ms
+            let v = g.snd_voice[i]
+            g.snd_voice[i] = (v + 1u64) % VOICES
+            let _ = mci("play s${i}v${v} from 0")
+        }
+    }
+    g.snd.clear()
+    let lev = g.mlev.to_f32() / 7.0
+    let want: f32 = if g.music && g.started { (if g.phase == PH_LOST { 0.45 } else { 1.0 }) * lev } else { 0.0 }
+    let mix: f32 = if g.phase == PH_EBB || g.phase == PH_SLACK || g.phase == PH_FLOOD { 1.0 } else { 0.0 }
+    g.mvol = g.mvol + std.f32.clamp(want - g.mvol, -dt * 1.6, dt * 1.6)
+    g.mmix = g.mmix + std.f32.clamp(mix - g.mmix, -dt * 0.45, dt * 0.45)
+    let vc = std.num.min((g.mvol * (1.0 - g.mmix) * 62.0).to_u64() * 10u64, 1000u64)
+    let vt = std.num.min((g.mvol * g.mmix * 70.0).to_u64() * 10u64, 1000u64)
+    let wi = g.wave % NMUS
+    if vt == 0u64 && g.mti != wi {
+        let _ = mci("stop mt${g.mti}")
+        g.mti = wi
+        g.mset = 0u64
+    }
+    let ci = (g.wave + 1u64) % NMUS
+    if vc == 0u64 && g.mci != ci && g.mmix > 0.5 {
+        let _ = mci("stop mc${g.mci}")
+        g.mci = ci
+        let _ = mci("play mc${ci} from 0 repeat")
+        g.mset = 0u64
+    }
+    if vt > 0u64 && key_of(g.mset) == 0u64 { let _ = mci("play mt${g.mti} from 0 repeat") }
+    let key = vc * 10000u64 + vt + 1u64
+    if key != g.mset {
+        g.mset = key
+        let _ = mci("setaudio mc${g.mci} volume to ${vc}")
+        let _ = mci("setaudio mt${g.mti} volume to ${vt}")
+    }
+}
