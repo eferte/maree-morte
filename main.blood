@@ -19,6 +19,7 @@ namespace zombies
     Launch
     Speed
     Scene
+    ScenePrev
     Rot { d: u64 }
     Pan { dx: f32, dy: f32 }
     Sell
@@ -46,6 +47,7 @@ fn list_vis(g: Game) -> u64 {
 }
 
 fn next_text(g: Game) -> str {
+    if g.bench { return "Banc d'essai : toutes les armes, écus illimités. N et P changent de décor" }
     let nk = level(g) + 3u64
     let left = 10u64 - g.wave % 10u64
     let what = if nk < KINDS { "${t_name(nk)} et un palier de plus" } else { "un palier d'amélioration de plus" }
@@ -299,6 +301,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Escape, none, Msg.Cancel)
     v.key(ui.KeyIn.Char { ch: 102u32 }, none, Msg.Speed)
     v.key(ui.KeyIn.Char { ch: 110u32 }, none, Msg.Scene)
+    if g.bench { v.key(ui.KeyIn.Char { ch: 112u32 }, none, Msg.ScenePrev) }
     v.key(ui.KeyIn.Char { ch: 113u32 }, none, Msg.Rot { d: 3u64 })
     v.key(ui.KeyIn.Char { ch: 101u32 }, none, Msg.Rot { d: 1u64 })
     v.key(ui.KeyIn.Char { ch: 120u32 }, none, Msg.Sell)
@@ -335,6 +338,10 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             g.last_ns = now
             if dt > 0.0001 { g.fps = g.fps * 0.92 + 0.08 / dt }
             let step = std.f32.min(dt, 0.05)
+            if g.bench {
+                g.coins = 99999u64
+                g.hp = 20i64
+            }
             let pace = if g.speed >= 3.0 { 3.2 } else if g.speed >= 2.0 { 2.4 } else { 1.5 }
             let n = 4u64
             for i in 0..n { update(mut g, step * pace / 4.0) }
@@ -478,6 +485,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
         }
         Msg.Launch => launch(mut g),
         Msg.Scene => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + 1u64) % SCENES) } }
+        Msg.ScenePrev => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + SCENES - 1u64) % SCENES) } }
         Msg.Speed => { g.speed = if g.speed >= 3.0 { 1.0 } else { g.speed + 1.0 } }
         Msg.Rot { d } => {
             g.yawf = (std.f32.round(g.yawf / 1.5707963) + (if d == 1u64 { 1.0 } else { -1.0 })) * 1.5707963
@@ -501,13 +509,17 @@ fn read_at(root: str, name: str) -> Vec<u8> needs { std.sys.Fs } {
 }
 
 pub fn main() -> u8 {
-    let g = Game { rng: std.rand.seeded(20261229u64) }
+    provide { std.sys.Host, ui.WindowHost, Mci, Sol } { start(false) }
+}
+
+pub fn start(bench: bool) -> u8 needs { std.sys.Fs, ui.WindowHost, Mci, Sol } {
+    let g = Game { rng: std.rand.seeded(20261229u64), bench, coins: if bench { 99999u64 } else { 300u64 } }
     let names = ["z_noye", "z_coureur", "z_bouffi", "z_scaphandrier", "abbaye", "maison", "chene", "pin", "saule", "buisson", "rocher", "epave",
         "t_arbalete", "t_arbalete_tete", "t_bombarde", "t_bombarde_tete", "t_saliere", "t_cloche",
         "t_phare", "t_herse", "t_feu", "t_filet", "t_trebuchet", "t_ecluse", "t_reliquaire", "t_baliste", "t_orgue", "t_glas",
         "d1_centre", "d1_bati", "d1_grand", "d1_petit", "d2_centre", "d2_bati", "d2_grand", "d2_petit", "d3_centre", "d3_bati", "d3_grand", "d3_petit",
         "d4_centre", "d4_bati", "d4_grand", "d4_petit", "d5_centre", "d5_bati", "d5_grand", "d5_petit"]
-    provide { std.sys.Host } {
+    {
         if read_at("", "carte.bin").len() == 0u64 { g.root = "../" }
         let root = g.root
         for nm in names {
@@ -528,8 +540,6 @@ pub fn main() -> u8 {
         render(mut g)
     }
     let up = if g.root == "" { 0u32 } else { 1u32 }
-    provide { ui.WindowHost, Mci, Sol } {
-        Sol.set(0u32, 1u32, up)
-        ui.app.run("Marée Morte", 1500.0, 900.0, move g, draw, on)
-    }
+    Sol.set(0u32, 1u32, up)
+    ui.app.run(if bench { "Marée Morte : banc d'essai" } else { "Marée Morte" }, 1500.0, 900.0, move g, draw, on)
 }

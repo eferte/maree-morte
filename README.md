@@ -62,6 +62,14 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | `arbres.blood` | cases de l'atlas des arbres, fichier généré |
 | `tools/capture.ps1` | capture de la fenêtre du jeu |
 
+## Banc d'essai
+
+Un second exe ouvre le jeu avec toutes les armes débloquées, les écus illimités, les points de vie rendus en continu et 13 paliers d'amélioration. `N` passe au décor suivant, `P` au précédent.
+
+```powershell
+blood build zombies.banc.main --release -o build/banc.exe
+```
+
 ## Les assets
 
 ```powershell

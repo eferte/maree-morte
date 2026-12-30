@@ -130,6 +130,7 @@ pub struct Game {
     rings: Vec<Ring> = []
     core: Vec<f32> = []
     treeok: bool = false
+    bench: bool = false
     cox: f32 = 16.0
     coy: f32 = 16.0
     queue: Vec<u64> = []
@@ -271,8 +272,8 @@ pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
 pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_ECLUSE || k == T_GLAS }
 pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 1u64 } else { k - 2u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
-pub fn max_lvl(g: Game) -> u64 { 2u64 + level(g) }
-pub fn unlocked(g: Game, k: u64) -> bool { level(g) >= t_unlock(k) }
+pub fn max_lvl(g: Game) -> u64 { if g.bench { 13u64 } else { 2u64 + level(g) } }
+pub fn unlocked(g: Game, k: u64) -> bool { g.bench || level(g) >= t_unlock(k) }
 pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, 9u64 => 45.0, _ => 60.0 } }
 pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) + t_cost(t.kind) * 7u64 / 10u64 * (t.lvl * (t.lvl - 1u64) / 2u64) }
 pub fn t_help(k: u64) -> str {
