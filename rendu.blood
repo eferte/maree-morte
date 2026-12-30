@@ -863,8 +863,8 @@ pub fn render(mut g: Game) {
                             g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, gcol, gcol, gcol, 1.0, ui.engine.NO_CLIP, FL))
                         }
                     }
-                    let gd = std.f32.hypot((fx.to_f32() + 0.5) / FSF - 28.0, (fy.to_f32() + 0.5) / FSF - 28.0)
-                    if gd >= 3.7 && gd < 4.15 {
+                    let gd = core_d(g, (fx.to_f32() + 0.5) / FSF, (fy.to_f32() + 0.5) / FSF)
+                    if gd >= 0.5 && gd < 0.9 {
                         g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, thc, thc, thc, 1.0, ui.engine.NO_CLIP, FL))
                         g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, thc, thc, thc, 1.0, ui.engine.NO_CLIP, FL))
                     }

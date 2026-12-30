@@ -1,5 +1,7 @@
 # Marée Morte
 
+![Marée Morte](captures/decor0.jpg)
+
 Tower defense en 3D isométrique, écrit en Blood. Assets créés avec Blender.
 
 ## Le concept
@@ -126,3 +128,7 @@ Textures de sol : `python tools/build_sol.py assets [décor...]` (une minute par
 ## Sons
 
 `python tools/build_sons.py assets/sons` synthétise dix musiques (`air_calme0-4`, `air_assaut0-4`) : cinq airs calmes et cinq airs d'assaut, chacun avec sa tonalité, son tempo, ses accords et sa mélodie ; l'air change à chaque marée et les 25 bruitages. Le jeu les joue par l'API audio de Windows, déclarée en Blood dans `son.blood`. Touche J : musique. Touche B : bruitages. Les dix barrettes à côté de chaque bouton règlent le volume.
+
+## Licence
+
+Licence MIT, voir `LICENSE`. Elle couvre le code du jeu, les modèles, les textures et les sons. Le dossier `vendor/` contient les paquets d’interface de Blood, modifiés pour ce jeu : ils restent sous la licence de Blood.

@@ -128,6 +128,9 @@ pub struct Game {
     shots: Vec<Shot> = []
     parts: Vec<Part> = []
     rings: Vec<Ring> = []
+    core: Vec<f32> = []
+    cox: f32 = 16.0
+    coy: f32 = 16.0
     queue: Vec<u64> = []
     out: Vec<ui.engine.TriInst> = []
     loaded: bool = false
@@ -364,6 +367,82 @@ pub fn walkable(g: Game, c: u64, wade: f32) -> bool {
     (b == 0u8 || b >= 3u8) && g.tide - g.hc[c] < wade
 }
 
+pub const CG: u64 = 96u64
+
+fn core_build(mut g: Game, x: f32, y: f32, sc: f32) {
+    g.core = []
+    g.cox = x - 12.0
+    g.coy = y - 12.0
+    let mi = dmesh(g, 0u64)
+    if mi >= g.meshes.len() || g.meshes[mi].nv == 0u64 { return }
+    let ins = Vec.filled<u8>(CG * CG, 0u8)
+    let top = CG.to_f32() - 1.0
+    for t in g.meshes[mi].tris {
+        let a = g.meshes[mi].verts[t.a]
+        let b = g.meshes[mi].verts[t.b]
+        let c = g.meshes[mi].verts[t.c]
+        if std.f32.max(a.z, std.f32.max(b.z, c.z)) * sc >= 0.6 {
+            let ax = (a.x * sc + 12.0) * 4.0
+            let ay = (a.y * sc + 12.0) * 4.0
+            let bx = (b.x * sc + 12.0) * 4.0
+            let by = (b.y * sc + 12.0) * 4.0
+            let cx = (c.x * sc + 12.0) * 4.0
+            let cy = (c.y * sc + 12.0) * 4.0
+            let x0 = std.f32.clamp(std.f32.floor(std.f32.min(ax, std.f32.min(bx, cx))), 0.0, top).to_u64()
+            let x1 = std.f32.clamp(std.f32.floor(std.f32.max(ax, std.f32.max(bx, cx))), 0.0, top).to_u64()
+            let y0 = std.f32.clamp(std.f32.floor(std.f32.min(ay, std.f32.min(by, cy))), 0.0, top).to_u64()
+            let y1 = std.f32.clamp(std.f32.floor(std.f32.max(ay, std.f32.max(by, cy))), 0.0, top).to_u64()
+            for iy in y0..(y1 + 1u64) {
+                for ix in x0..(x1 + 1u64) {
+                    let px = ix.to_f32() + 0.5
+                    let py = iy.to_f32() + 0.5
+                    let e0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+                    let e1 = (cx - bx) * (py - by) - (cy - by) * (px - bx)
+                    let e2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx)
+                    if (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0) { ins[iy * CG + ix] = 1u8 }
+                }
+            }
+        }
+    }
+    let r = 10i64
+    let n = CG.to_i64()
+    for iy in 0..CG {
+        for ix in 0..CG {
+            if ins[iy * CG + ix] == 1u8 {
+                g.core.push(-0.25)
+            } else {
+                let best = 99.0
+                for oy in (-r)..(r + 1i64) {
+                    for ox in (-r)..(r + 1i64) {
+                        let qx = ix.to_i64() + ox
+                        let qy = iy.to_i64() + oy
+                        if qx >= 0i64 && qy >= 0i64 && qx < n && qy < n && ins[qy.to_u64() * CG + qx.to_u64()] == 1u8 {
+                            let d = std.f32.hypot(ox.to_f32(), oy.to_f32()) * 0.25
+                            if d < best { best = d }
+                        }
+                    }
+                }
+                g.core.push(best)
+            }
+        }
+    }
+}
+
+pub fn core_d(g: Game, wx: f32, wy: f32) -> f32 {
+    if g.core.len() == 0u64 { return std.f32.hypot(wx - 28.0, wy - 28.0) - 3.6 }
+    let fx = (wx - g.cox) * 4.0 - 0.5
+    let fy = (wy - g.coy) * 4.0 - 0.5
+    if fx < 0.0 || fy < 0.0 || fx >= CG.to_f32() - 1.0 || fy >= CG.to_f32() - 1.0 { return 99.0 }
+    let ix = std.f32.floor(fx).to_u64()
+    let iy = std.f32.floor(fy).to_u64()
+    let tx = fx - std.f32.floor(fx)
+    let ty = fy - std.f32.floor(fy)
+    let i = iy * CG + ix
+    let top = g.core[i] * (1.0 - tx) + g.core[i + 1u64] * tx
+    let bot = g.core[i + CG] * (1.0 - tx) + g.core[i + CG + 1u64] * tx
+    top * (1.0 - ty) + bot * ty
+}
+
 fn mark(mut g: Game, x: f32, y: f32, rad: f32, v: u8) {
     for cy in 0..N {
         for cx in 0..N {
@@ -426,13 +505,20 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
         g.decor.push(d)
         match kind {
             0u64 => {
-                mark(mut g, x, y, 3.6, 1u8)
+                core_build(mut g, x, y, 0.7)
+                let shaped = g.core.len() > 0u64
+                if !shaped { mark(mut g, x, y, 3.6, 1u8) }
                 for cy in 0..N {
                     for cx in 0..N {
                         let dx = cx.to_f32() + 0.5 - x
                         let dy = cy.to_f32() + 0.5 - y
                         let c = cy * N + cx
-                        if std.f32.abs(dx) < 3.5 && dy > -4.2 && dy < 6.6 && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                        if shaped {
+                            let cd = core_d(g, cx.to_f32() + 0.5, cy.to_f32() + 0.5)
+                            if cd < 0.15 { g.blocked[c] = 1u8 } else if cd < 2.0 && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                        } else if std.f32.abs(dx) < 3.5 && dy > -4.2 && dy < 6.6 && g.blocked[c] == 0u8 {
+                            g.blocked[c] = 3u8
+                        }
                     }
                 }
             }
@@ -697,11 +783,9 @@ pub fn step_ok(g: Game, c: u64, k: u64, wade: f32) -> i64 {
     n
 }
 
-pub fn is_goal(c: u64) -> bool {
-    let dx = (c % N).to_f32() + 0.5 - 28.0
-    let dy = (c / N).to_f32() + 0.5 - 28.0
-    let d2 = dx * dx + dy * dy
-    d2 >= 3.6 * 3.6 && d2 < 4.5 * 4.5
+pub fn is_goal(g: Game, c: u64) -> bool {
+    let d = core_d(g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5)
+    if g.core.len() == 0u64 { d >= 0.0 && d < 0.9 } else { d >= 0.15 && d < 1.3 }
 }
 
 pub fn flow(mut g: Game) {
@@ -711,7 +795,7 @@ pub fn flow(mut g: Game) {
         for c in 0..(N * N) { g.dist[base + c] = INF }
         let heap: Vec<u64> = []
         for c in 0..(N * N) {
-            if is_goal(c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+            if is_goal(g, c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
                 g.dist[base + c] = 0u32
                 heap_push(mut heap, c)
             }
@@ -782,7 +866,7 @@ pub fn island_ok(g: Game) -> bool {
     let seen: Vec<u8> = Vec.filled<u8>(N * N, 0u8)
     let q: Vec<u64> = []
     for c in 0..(N * N) {
-        if is_goal(c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+        if is_goal(g, c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
             seen[c] = 1u8
             q.push(c)
         }

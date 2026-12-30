@@ -1,52 +1,62 @@
 # icone.py - dessine assets/mareemorte.ico et le pose dans un exe.
 # Usage : python tools/icone.py [build/mareemorte.exe ...]
-import ctypes, io, struct, sys
+import ctypes, io, math, struct, sys
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 1024
 SIZES = [256, 128, 64, 48, 32, 24, 16]
 
 
+def layer(im, fn, blur=0):
+    g = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    fn(ImageDraw.Draw(g))
+    if blur:
+        g = g.filter(ImageFilter.GaussianBlur(blur))
+    im.alpha_composite(g)
+
+
+def wave(d, y, amp, per, ph, col):
+    pts = [(x, y + amp * math.sin(x / per + ph)) for x in range(0, S + 1, 8)]
+    d.polygon(pts + [(S, S), (0, S)], fill=col)
+
+
 def draw():
-    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    sea = Image.new("RGBA", (S, S))
-    d = ImageDraw.Draw(sea)
+    stops = [(0, (60, 30, 84)), (0.35, (190, 70, 80)), (0.56, (250, 160, 80)), (0.57, (40, 60, 96)), (1, (16, 30, 60))]
+    im = Image.new("RGBA", (S, S))
+    d = ImageDraw.Draw(im)
     for y in range(S):
-        t = y / S
-        d.line([(0, y), (S, y)], fill=(int(20 + 14 * t), int(70 + 50 * t), int(120 + 48 * t), 255))
-    d.ellipse([60, 520, 964, 990], fill=(52, 142, 176, 255))
-    d.ellipse([120, 560, 904, 950], fill=(120, 196, 206, 255))
-    sea = sea.filter(ImageFilter.GaussianBlur(14))
-    d = ImageDraw.Draw(sea)
-    d.ellipse([170, 590, 854, 915], fill=(232, 214, 160, 255))
-    d.ellipse([170, 575, 854, 890], fill=(240, 226, 178, 255))
-    d.ellipse([250, 590, 774, 835], fill=(96, 150, 70, 255))
-    d.ellipse([250, 575, 774, 815], fill=(122, 178, 84, 255))
+        t = y / (S - 1)
+        for k in range(len(stops) - 1):
+            a, ca = stops[k]
+            b, cb = stops[k + 1]
+            if a <= t <= b:
+                u = (t - a) / (b - a)
+                d.line([(0, y), (S, y)], fill=tuple(int(ca[n] + (cb[n] - ca[n]) * u) for n in range(3)) + (255,))
+                break
+    layer(im, lambda d: d.ellipse([300, 330, 724, 754], fill=(255, 210, 120, 150)), 50)
+    layer(im, lambda d: d.pieslice([362, 392, 662, 692], 180, 360, fill=(255, 226, 150, 255)))
+    layer(im, lambda d: [d.rounded_rectangle([512 - w, 600 + n * 46, 512 + w, 612 + n * 46], radius=6, fill=(255, 200, 120, 170 - n * 30)) for n, w in enumerate((150, 110, 170, 90, 130))])
+    k = (22, 18, 30, 255)
 
-    stone, shade, slate, dark = (226, 218, 198, 255), (176, 166, 146, 255), (62, 74, 96, 255), (42, 50, 68, 255)
-    d.polygon([(470, 520), (760, 520), (760, 730), (470, 730)], fill=stone)
-    d.polygon([(450, 530), (615, 400), (780, 530)], fill=slate)
-    d.polygon([(615, 400), (780, 530), (700, 530)], fill=dark)
-    d.rectangle([680, 600, 720, 690], fill=(70, 110, 170, 255))
-    d.pieslice([680, 580, 720, 620], 180, 360, fill=(70, 110, 170, 255))
-    d.rectangle([560, 600, 600, 690], fill=(180, 60, 60, 255))
-    d.pieslice([560, 580, 600, 620], 180, 360, fill=(180, 60, 60, 255))
-
-    d.rectangle([300, 330, 470, 740], fill=stone)
-    d.rectangle([420, 330, 470, 740], fill=shade)
-    d.rectangle([285, 318, 485, 346], fill=shade)
-    d.polygon([(292, 320), (385, 96), (478, 320)], fill=slate)
-    d.polygon([(385, 96), (478, 320), (425, 320)], fill=dark)
-    d.rectangle([352, 400, 418, 500], fill=dark)
-    d.pieslice([352, 367, 418, 433], 180, 360, fill=dark)
-    d.rectangle([345, 640, 425, 740], fill=(92, 60, 36, 255))
-    d.pieslice([345, 600, 425, 680], 180, 360, fill=(92, 60, 36, 255))
-    d.ellipse([878, 96, 938, 156], fill=(250, 240, 200, 255))
-
+    def ship(d):
+        d.polygon([(200, 700), (250, 610), (330, 640), (720, 560), (840, 470), (800, 640), (700, 720), (300, 760)], fill=k)
+        d.polygon([(470, 620), (500, 600), (430, 180), (408, 186)], fill=k)
+        d.polygon([(300, 330), (600, 250), (606, 272), (306, 352)], fill=k)
+        d.polygon([(320, 350), (560, 290), (540, 470), (470, 430), (430, 500), (380, 440), (336, 480)], fill=(236, 214, 170, 255))
+        d.polygon([(480, 310), (560, 290), (540, 470), (500, 446)], fill=(196, 170, 130, 255))
+        d.line([(428, 186), (840, 470)], fill=k, width=7)
+        d.line([(428, 186), (214, 690)], fill=k, width=7)
+        for x in (360, 450, 540, 630):
+            d.ellipse([x, 640 - (x - 360) * 0.19, x + 34, 674 - (x - 360) * 0.19], fill=(250, 170, 90, 255))
+        d.polygon([(100, 790), (300, 730), (760, 700), (940, 780), (940, 830), (100, 830)], fill=(60, 44, 50, 255))
+    layer(im, ship)
+    layer(im, lambda d: wave(d, 820, 12, 58, 0.3, (26, 44, 80, 255)))
+    layer(im, lambda d: wave(d, 890, 12, 46, 1.9, (14, 26, 54, 255)))
+    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(mask).rounded_rectangle([24, 24, S - 24, S - 24], radius=210, fill=255)
-    im.paste(sea, (0, 0), mask)
-    return im
+    out.paste(im, (0, 0), mask)
+    return out
 
 
 def write_ico(im, path):
