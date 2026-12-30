@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter
 
 SRC = sys.argv[1]
 T = 384
-NAMES = ["chene", "pin", "saule"]
+NAMES = ["chene", "pin", "saule", "cheneh", "pinh", "sauleh"]
 meta = {}
 for f in glob.glob(os.path.join(SRC, "meta_*.json")):
     meta.update(json.load(open(f)))

@@ -17,7 +17,7 @@ pub fn set_yaw(mut g: Game) {
 }
 
 pub fn set_pitch(mut g: Game) {
-    g.pitch = std.f32.clamp(g.pitch, 0.3, 1.25)
+    g.pitch = std.f32.clamp(g.pitch, 0.3, 1.1345)
     let q = std.f32.round(g.pitch / 0.035) * 0.035
     let (sn, cs) = std.f32.sin_cos(q)
     let ky = sn * 0.7071
@@ -505,10 +505,12 @@ fn phare_fx(mut g: Game, i: u64) {
     }
 }
 
-fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32) {
+fn tree_card(mut g: Game, sp0: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32) {
+    let high = g.kz < 0.66
+    let sp = if high { sp0 + 3u64 } else { sp0 }
     let t = tree_tile(sp)
     let col = (((dir % DIRS) + 4u64) / 8u64 % 8u64).to_f32()
-    let sq = g.kz / KZ
+    let sq = g.kz / (if high { 0.4713 } else { KZ })
     let x0 = sx - t[0] * t[2] * k
     let x1 = sx + t[0] * (1.0 - t[2]) * k
     let y0 = sy - t[1] * t[3] * k * sq
@@ -519,7 +521,7 @@ fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, 
     let v1 = (sp.to_f32() + t[5] + t[7]) / TREE_ROWS
     let ks = k / g.zoom
     let nb = nof(g, sy, g.dz) + 0.8 + 0.5 * t[0] * g.kz * ks
-    let nt = nb + t[1] * t[3] * 2.0 * g.ky / KZ * ks
+    let nt = nb + t[1] * t[3] * 2.0 * g.ky * sq / g.kz * ks
     let vm = v0 + (v1 - v0) * t[3]
     let w = (std.f32.sqrt(std.f32.clamp(tr, 0.0, 1.0)) * 255.0).to_u32() + (std.f32.sqrt(std.f32.clamp(tg, 0.0, 1.0)) * 255.0).to_u32() * 256u32 + (std.f32.sqrt(std.f32.clamp(tb, 0.0, 1.0)) * 255.0).to_u32() * 65536u32 + 15u32 * 16777216u32
     if !g.emd {

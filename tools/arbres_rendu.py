@@ -1,4 +1,4 @@
-# arbres_rendu.py - rend les arbres Modular Tree en images detourees, 8 angles par espece.
+# arbres_rendu.py - rend les arbres Modular Tree en images detourees, 8 angles et 2 inclinaisons par espece.
 import bpy, math, sys, time, json, os
 from mathutils import Vector, Matrix
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -6,8 +6,9 @@ OUT = args[0]
 ONLY = args[1:] 
 TILE = 640
 E = math.asin(0.4082 / 0.7071)
+EH = 1.08
 LEAF = {"pin": ((0.012, 0.065, 0.035), (0.04, 0.15, 0.06)), "chene": ((0.035, 0.11, 0.015), (0.11, 0.22, 0.03)), "saule": ((0.07, 0.15, 0.03), (0.17, 0.27, 0.06))}
-SPEC = [("chene", "OAK", 3, 5.2), ("pin", "PINE", 5, 6.2), ("saule", "WILLOW", 12, 4.6)]
+SPEC = [("chene", "OAK", 3, 5.2), ("pin", "PINE", 21, 6.2), ("saule", "WILLOW", 12, 4.6)]
 
 def mat(name, base, vary, rough, trans=0.0):
     m = bpy.data.materials.new(name)
@@ -72,6 +73,7 @@ meta = {}
 for name, preset, seed, height in SPEC:
     if ONLY and name not in ONLY:
         continue
+    seed = int(os.environ.get("GRAINE", seed))
     t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.preferences.addon_enable(module="bl_ext.blender_org.modular_tree")
@@ -96,23 +98,24 @@ for name, preset, seed, height in SPEC:
     tree.scale = (k, k, k)
     tree.location = (0, 0, -zmin * k)
     rad *= k
-    span = max(height * math.cos(E) + 2 * rad * math.sin(E), 2 * rad) * 1.06
-    cam.data.ortho_scale = span
-    base_v = 0.5 * span - rad * math.sin(E) - 0.03 * span
-    cz = base_v / math.cos(E)
-    meta[name] = {"span": round(span, 3), "base": round(1.0 - (rad * math.sin(E) + 0.03 * span) / span, 4), "mats": len(ev.material_slots)}
-    for d in range(8):
-        a = -d * math.pi / 4
-        R = Matrix.Rotation(a, 3, "Z")
-        cpos = R @ Vector((math.cos(E) / math.sqrt(2), -math.cos(E) / math.sqrt(2), math.sin(E))) * 60 + Vector((0, 0, cz))
-        aim(cam, cpos, (0, 0, cz))
-        cam.data.clip_end = 200
-        L = R @ Vector((0.62, -0.25, 0.74))
-        aim(sun, L * 50, (0, 0, 0))
-        bpy.context.scene.render.filepath = os.path.join(OUT, "%s_%d.png" % (name, d))
-        bpy.ops.render.render(write_still=True)
-        print("RENDU", name, d, round(time.time() - t0, 1), flush=True)
-        if len(ONLY) > 1 and ONLY[-1] == "un":
-            break
+    for suf, el in (("", E), ("h", EH)):
+        span = max(height * math.cos(el) + 2 * rad * math.sin(el), 2 * rad) * 1.06
+        cam.data.ortho_scale = span
+        base_v = 0.5 * span - rad * math.sin(el) - 0.03 * span
+        cz = base_v / math.cos(el)
+        meta[name + suf] = {"span": round(span, 3), "base": round(1.0 - (rad * math.sin(el) + 0.03 * span) / span, 4)}
+        for d in range(8):
+            a = -d * math.pi / 4
+            R = Matrix.Rotation(a, 3, "Z")
+            cpos = R @ Vector((math.cos(el) / math.sqrt(2), -math.cos(el) / math.sqrt(2), math.sin(el))) * 60 + Vector((0, 0, cz))
+            aim(cam, cpos, (0, 0, cz))
+            cam.data.clip_end = 200
+            L = R @ Vector((0.62, -0.25, 0.74))
+            aim(sun, L * 50, (0, 0, 0))
+            bpy.context.scene.render.filepath = os.path.join(OUT, "%s%s_%d.png" % (name, suf, d))
+            bpy.ops.render.render(write_still=True)
+            print("RENDU", name + suf, d, round(time.time() - t0, 1), flush=True)
+            if len(ONLY) > 1 and ONLY[-1] == "un":
+                break
 json.dump(meta, open(os.path.join(OUT, "meta_%s.json" % "_".join(sorted(meta))), "w"))
 print("META", meta)
