@@ -1,6 +1,6 @@
-# Marée Morte
+# Marée Mortelle
 
-![Marée Morte](captures/decor0.jpg)
+![Marée Mortelle](captures/decor0.jpg)
 
 Tower defense en 3D isométrique, écrit en Blood. Assets créés avec Blender.
 
@@ -24,11 +24,11 @@ Les marées s'enchaînent sans fin, toujours plus dures. L'abbaye a 20 points de
 ## Jouer
 
 ```powershell
-blood build zombies.main -o build/mareemorte.exe
+blood build zombies.main -o build/mareemortelle.exe
 ```
 
 ```powershell
-.\build\mareemorte.exe
+.\build\mareemortelle.exe
 ```
 
 Le jeu se lance depuis le dossier du projet : il lit `assets/`.
@@ -41,7 +41,7 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | clic droit, Échap | annuler |
 | clic droit glissé | déplacer la vue |
 | M | lancer la marée basse |
-| X, S | vendre, sonner le glas : sur la tour survolée, sinon sur la tour sélectionnée |
+| X, S | vendre, sonner la cloche : sur la tour survolée, sinon sur la tour sélectionnée |
 | Clic sur une tour | la sélectionne |
 | F | vitesse ×1, ×2, ×3 |
 | Q, E | tourner la vue au clavier |
@@ -107,20 +107,23 @@ Une arme se débloque toutes les 5 marées. Un niveau toutes les 10 marées : to
 | 31 | Reliquaire | renforce les tours voisines |
 | 36 | Baliste | carreau qui traverse une file |
 | 41 | Orgue | salve très rapide |
-| 46 | Glas | à sonner (S) : fige tous les noyés |
+| 46 | Corne de brume | souffle automatique : blesse et fige les noyés proches |
+| 51 | Harpon | trait à chaîne : gros dégâts sur une cible, clouée sur place |
+| 56 | Poix | pot lancé en cloche : englue et brûle un groupe |
+| 61 | Feu Saint-Elme | éclair qui saute de noyé en noyé |
 
 
 Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
 
 ## Décors
 
-Six terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 25 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Avec un seul terrain ouvert, la partie démarre directement. La progression est gardée dans `progression.dat`, un fichier encodé.
+Neuf terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, phare des brisants, chantier naval, pierres levées. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 30 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Avec un seul terrain ouvert, la partie démarre directement. La progression est gardée dans `progression.dat`, un fichier encodé.
 
 Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`monde.blood`).
 
 ## Icône
 
-`python tools/icone.py` dessine `assets/mareemorte.ico`. `package.blood` l'intègre à l'exe à la compilation, sans console (`/SUBSYSTEM:WINDOWS`). L'exe cherche le dossier `assets` à côté de lui, puis un cran au-dessus.
+`python tools/icone.py` dessine `assets/mareemortelle.ico`. `package.blood` l'intègre à l'exe à la compilation, sans console (`/SUBSYSTEM:WINDOWS`). L'exe cherche le dossier `assets` à côté de lui, puis un cran au-dessus.
 
 ## Carte graphique et rendu
 

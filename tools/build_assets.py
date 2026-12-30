@@ -1,8 +1,8 @@
-# build_assets.py - fabrique les modeles de Marée Morte avec Blender et ses extensions.
+# build_assets.py - fabrique les modeles de Marée Mortelle avec Blender et ses extensions.
 # Lancer : blender -b --python tools/build_assets.py -- <dossier assets>
 import bpy, bmesh, sys, os, math, struct, random, traceback
 import numpy as np
-from mathutils import Matrix, Vector, noise
+from mathutils import Euler, Matrix, Vector, noise
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "assets"
 os.makedirs(OUT, exist_ok=True)
@@ -1185,18 +1185,72 @@ def make_towers():
         objs.append(cyl("roue", 0.42, 0.42, 0.1, (sx, 0.2, 2.05), dwood, verts=8, rot=(0, math.pi / 2, 0)))
     export_static("t_orgue", objs, via)
 
-    objs = [box("socle", (2.2, 2.2, 0.4), (0, 0, 0.2), stone)]
+    brass, dbrass = "c9a44a", "8a6a2a"
+    base, via = tower_base("8a857a", 1.5, 0.75)
+    objs = base + [cyl("plat", 1.15, 1.15, 0.2, (0, 0, 1.6), dwood, verts=8),
+                   box("jougL", (0.16, 0.9, 1.3), (-0.62, 0.1, 2.3), wood), box("jougR", (0.16, 0.9, 1.3), (0.62, 0.1, 2.3), wood),
+                   cyl("axe", 0.07, 0.07, 1.5, (0, 0.1, 2.75), iron, verts=6, rot=(0, math.pi / 2, 0)),
+                   cyl("pavillon", 0.95, 0.3, 1.5, (0, -1.0, 3.05), brass, verts=10, rot=(math.pi / 2 - 0.3, 0, 0)),
+                   cyl("bord", 1.02, 0.95, 0.12, (0, -1.72, 3.27), dbrass, verts=10, rot=(math.pi / 2 - 0.3, 0, 0)),
+                   cyl("gorge", 0.8, 0.5, 0.2, (0, -1.6, 3.23), "3a2e22", verts=10, rot=(math.pi / 2 - 0.3, 0, 0)),
+                   cyl("tube", 0.3, 0.14, 1.5, (0, 0.35, 2.63), brass, verts=8, rot=(math.pi / 2 - 0.3, 0, 0)),
+                   cyl("bague", 0.34, 0.34, 0.12, (0, -0.3, 2.83), dbrass, verts=8, rot=(math.pi / 2 - 0.3, 0, 0)),
+                   box("soufflet", (0.8, 0.7, 0.5), (0, 1.0, 2.1), "6a3a2a"),
+                   box("ais", (0.9, 0.8, 0.08), (0, 1.0, 2.4), dwood, rot=(0.15, 0, 0)),
+                   box("levier", (0.08, 0.08, 1.0), (0.5, 1.0, 2.7), iron, rot=(0.3, 0, 0))]
+    export_static("t_corne", objs, via, double=True)
+
+    base, via = tower_base("807b70", 1.9, 0.72)
+    objs = base + [cyl("plat", 1.1, 1.1, 0.2, (0, 0, 2.0), dwood, verts=8),
+                   box("pivot", (0.34, 0.34, 0.5), (0, 0.1, 2.3), iron),
+                   box("berceau", (0.5, 2.1, 0.22), (0, -0.2, 2.62), wood, rot=(0.1, 0, 0)),
+                   cyl("fut", 0.07, 0.07, 2.5, (0, -0.75, 2.86), "c9c2a8", verts=5, rot=(math.pi / 2 + 0.1, 0, 0)),
+                   cyl("fer", 0.2, 0.01, 0.55, (0, -2.2, 3.01), "d6dadf", verts=4, rot=(math.pi / 2 + 0.1, 0, 0)),
+                   box("barbeL", (0.34, 0.06, 0.06), (-0.17, -1.86, 2.97), "d6dadf", rot=(0, 0, 0.7)),
+                   box("barbeR", (0.34, 0.06, 0.06), (0.17, -1.86, 2.97), "d6dadf", rot=(0, 0, -0.7)),
+                   box("arcL", (1.25, 0.1, 0.1), (-0.58, -0.95, 2.74), dwood, rot=(0, 0, 0.4)),
+                   box("arcR", (1.25, 0.1, 0.1), (0.58, -0.95, 2.74), dwood, rot=(0, 0, -0.4)),
+                   cyl("tambour", 0.36, 0.36, 0.7, (0, 0.9, 2.55), dwood, verts=8, rot=(0, math.pi / 2, 0)),
+                   cyl("chaine", 0.42, 0.42, 0.42, (0, 0.9, 2.55), "55595f", verts=8, rot=(0, math.pi / 2, 0)),
+                   box("manivelle", (0.08, 0.08, 0.5), (0.48, 0.9, 2.75), iron),
+                   box("brin", (0.05, 1.5, 0.05), (0, 0.15, 2.8), "55595f", rot=(-0.12, 0, 0))]
+    export_static("t_harpon", objs, via)
+
+    objs = [cyl("assise", 1.15, 1.0, 0.5, (0, 0, 0.25), stone, verts=10),
+            cyl("foyer", 0.8, 0.8, 0.12, (0, 0.25, 0.56), "2b2622", verts=10),
+            cyl("braise", 0.55, 0.55, 0.1, (0, 0.25, 0.64), "ff7a1a", verts=8)]
+    for k in range(3):
+        a = k * 2 * math.pi / 3 + 0.5
+        objs.append(box("pied", (0.1, 0.1, 2.1), (math.cos(a) * 0.5, 0.25 + math.sin(a) * 0.5, 1.45), iron, rot=(math.sin(a) * 0.36, -math.cos(a) * 0.36, 0)))
+    objs += [cyl("chaudron", 0.5, 0.72, 0.75, (0, 0.25, 1.35), "25272a", verts=10),
+             cyl("bord", 0.78, 0.78, 0.1, (0, 0.25, 1.75), "3a3d42", verts=10),
+             cyl("poix", 0.66, 0.66, 0.06, (0, 0.25, 1.78), "120f0c", verts=10),
+             box("montantL", (0.14, 0.14, 1.7), (-0.5, -0.55, 1.3), wood), box("montantR", (0.14, 0.14, 1.7), (0.5, -0.55, 1.3), wood),
+             cyl("axe", 0.07, 0.07, 1.2, (0, -0.55, 2.05), iron, verts=6, rot=(0, math.pi / 2, 0)),
+             box("bras", (0.14, 2.3, 0.14), (0, -0.75, 2.25), wood, rot=(0.35, 0, 0)),
+             cyl("louche", 0.3, 0.2, 0.26, (0, -1.8, 2.72), "25272a", verts=8),
+             ico("boulet", 0.2, (0, -1.8, 2.88), "1a1613", sub=1),
+             box("lest", (0.5, 0.4, 0.5), (0, 0.3, 2.05), stone)]
+    export_static("t_poix", objs, "script Blender", double=True)
+
+    copper, green = "c98a4a", "5fa79a"
+    objs = [box("socle", (1.5, 1.5, 0.3), (0, 0, 0.15), stone), box("socle2", (1.05, 1.05, 0.3), (0, 0, 0.45), "a39c8a"),
+            cyl("mat", 0.16, 0.1, 5.0, (0, 0, 3.1), dwood, verts=7),
+            box("vergue", (2.3, 0.1, 0.1), (0, 0, 3.4), wood), box("vergue2", (0.1, 1.5, 0.1), (0, 0, 4.4), wood),
+            cyl("hune", 0.5, 0.36, 0.4, (0, 0, 2.5), wood, verts=8),
+            cyl("tige", 0.03, 0.03, 0.9, (0, 0, 6.0), copper, verts=4),
+            ico("globe", 0.3, (0, 0, 5.75), copper, sub=1),
+            cyl("couronne", 0.44, 0.44, 0.06, (0, 0, 5.75), green, verts=8)]
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            objs.append(box("pile", (0.4, 0.4, 3.6), (sx * 0.8, sy * 0.8, 2.2), "a39c8a"))
-    objs += [box("arcA", (2.0, 0.4, 0.4), (0, -0.8, 4.1), "8f8a7e"), box("arcB", (2.0, 0.4, 0.4), (0, 0.8, 4.1), "8f8a7e"),
-             box("arcC", (0.4, 2.0, 0.4), (-0.8, 0, 4.1), "8f8a7e"), box("arcD", (0.4, 2.0, 0.4), (0.8, 0, 4.1), "8f8a7e"),
-             cyl("fleche", 1.45, 0.04, 2.2, (0, 0, 5.4), "3c4650", verts=4, rot=(0, 0, math.pi / 4)),
-             box("joug", (1.7, 0.25, 0.25), (0, 0, 3.75), dwood),
-             cyl("glas", 0.85, 0.42, 1.35, (0, 0, 2.95), "8a6a2a", verts=10),
-             cyl("glasbord", 0.95, 0.85, 0.18, (0, 0, 2.22), "6f531f", verts=10),
-             ico("battant", 0.18, (0, 0, 2.05), "2a2118", sub=1)]
-    export_static("t_glas", objs, "script Blender", double=True)
+        objs.append(cyl("pointe", 0.07, 0.0, 0.42, (sx * 1.12, 0, 3.66), copper, verts=4))
+        objs.append(ico("boule", 0.11, (sx * 1.12, 0, 3.45), green, sub=1))
+        h1 = box("hauban", (0.035, 0.035, 5.3), (sx * 0.36, 0, 2.95), "3a2e22", rot=(0, -sx * 0.135, 0))
+        h2 = box("hauban2", (0.035, 0.035, 4.5), (0, sx * 0.34, 2.5), "3a2e22", rot=(sx * 0.15, 0, 0))
+        objs += [h1, h2]
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        objs.append(box("fil", (0.04, 0.04, 0.5), (math.cos(a) * 0.5, math.sin(a) * 0.5, 0.75), copper, rot=(0, 0, a)))
+    export_static("t_elme", objs, "script Blender", double=True)
 
 
 # ---------------------------------------------------------------- terrain
@@ -1218,6 +1272,9 @@ SCENES = [
     dict(file="carte3.bin", top=7.6, amp=0.35, p=3.5, ax=0.95, ay=0.9, warp=0.55, bars=[(40, 3.5), (130, 2.9), (220, 2.2), (310, 1.5), (355, 1.0)], nb=6, grand=10, petit=34, seed=41, noise=19),
     dict(file="carte4.bin", p=5.0, ax=0.86, ay=0.86, warp=0.3, bars=[(45, 3.5), (135, 2.9), (225, 2.2), (315, 1.5), (180, 1.0)], nb=8, grand=12, petit=20, seed=51, noise=23),
     dict(file="carte5.bin", top=8.6, amp=0.5, p=3.0, ax=0.97, ay=0.72, warp=0.7, bars=[(15, 3.5), (165, 2.9), (195, 2.2), (345, 1.5), (270, 1.0)], nb=8, grand=8, petit=14, seed=61, noise=29),
+    dict(file="carte6.bin", top=10.2, amp=0.9, p=2.6, ax=0.9, ay=0.84, warp=0.9, bars=[(30, 3.5), (100, 2.9), (200, 2.2), (250, 1.5), (320, 1.0)], nb=4, grand=8, petit=34, seed=71, noise=31),
+    dict(file="carte7.bin", top=7.2, amp=0.15, p=5.0, ax=0.97, ay=0.78, warp=0.25, bars=[(350, 3.5), (190, 2.9), (90, 2.2), (150, 1.5), (240, 1.0)], nb=7, grand=9, petit=18, seed=81, noise=37),
+    dict(file="carte8.bin", top=9.0, amp=0.6, p=2.2, ax=0.92, ay=0.92, warp=0.8, bars=[(70, 3.5), (290, 2.9), (10, 2.2), (180, 1.5), (125, 1.0)], nb=6, grand=18, petit=44, seed=91, noise=41),
 ]
 
 
@@ -1783,6 +1840,268 @@ def make_boat():
     export_static("d5_petit", o, "script Blender")
 
 
+def rock(name, r, loc, col, scale, seed, jitter=0.07, rot=(0, 0, 0)):
+    o = ico(name, r, (0, 0, 0), col, sub=2, scale=scale, jitter=r * jitter, seed=seed)
+    o.matrix_world = Matrix.Translation(loc) @ Euler(rot).to_matrix().to_4x4()
+    return o
+
+
+def make_greatlight():
+    gr, gr2, dk = "9c9a92", "85837b", "22252a"
+    o = [box("socle", (11.6, 4.4, 0.3), (1.0, 0, 0.15), "77756d")]
+    for i, (x, y, r, sd) in enumerate(((-5.0, 1.6, 0.9, 3), (-1.2, -1.9, 0.7, 5), (6.3, 1.5, 0.8, 8), (6.0, -1.6, 0.6, 9), (3.4, 1.9, 0.55, 11))):
+        o.append(rock("roc%d" % i, r, (x, y, 0.3), "5f605b" if i % 2 else "6d6e68", (1.2, 0.9, 0.7), sd))
+    o.append(cyl("embase", 2.0, 1.7, 1.2, (-3.3, 0, 0.9), gr2, verts=12))
+    o.append(cyl("fut", 1.55, 1.05, 7.6, (-3.3, 0, 5.3), "e9e5d8", verts=12))
+    o.append(cyl("bande1", 1.52, 1.43, 1.3, (-3.3, 0, 3.0), "2f3a48", verts=12))
+    o.append(cyl("bande2", 1.3, 1.21, 1.3, (-3.3, 0, 6.4), "2f3a48", verts=12))
+    o.append(cyl("encorbellement", 1.1, 1.5, 0.4, (-3.3, 0, 9.3), gr, verts=12))
+    o.append(cyl("galerie", 1.55, 1.55, 0.12, (-3.3, 0, 9.56), "3c4046", verts=12))
+    for k in range(12):
+        a = k * math.pi / 6
+        o.append(box("garde", (0.06, 0.06, 0.5), (-3.3 + math.cos(a) * 1.48, math.sin(a) * 1.48, 9.85), "3c4046"))
+    o.append(cyl("lisse", 1.52, 1.52, 0.05, (-3.3, 0, 10.1), "3c4046", verts=12))
+    o.append(cyl("lanterne", 0.8, 0.8, 1.2, (-3.3, 0, 10.2), "ffe08a", verts=8))
+    for k in range(8):
+        a = k * math.pi / 4 + math.pi / 8
+        o.append(box("montant", (0.07, 0.07, 1.2), (-3.3 + math.cos(a) * 0.8, math.sin(a) * 0.8, 10.2), "2e3136"))
+    o.append(cyl("coupole", 0.98, 0.1, 0.8, (-3.3, 0, 11.2), "4f8f80", verts=8))
+    o.append(ico("boule", 0.16, (-3.3, 0, 11.7), "4f8f80", sub=1))
+    o.append(box("logis", (4.6, 3.0, 2.2), (1.4, 0, 1.4), "e4dfd0"))
+    o.append(shift(gable_wall(4.6, 3.0, 1.9, 2.5, "e4dfd0"), 1.4))
+    roof = shift(tiled_roof(4.6, 3.0, 1.9, 2.5, ["55606c", "4c5662", "5f6a76"], over=0.3, seed=12), 1.4)
+    roof["double"] = 1
+    o.append(box("cheminee", (0.5, 0.5, 1.2), (2.8, 0, 4.3), gr2))
+    o.append(box("couloir", (1.4, 1.6, 1.7), (-1.6, 0, 1.15), "d8d3c4"))
+    o.append(box("citerne", (1.3, 1.3, 0.9), (4.9, -1.0, 0.75), gr))
+    o.append(box("muret_n", (6.6, 0.3, 0.7), (2.6, 2.0, 0.65), gr2))
+    o.append(box("muret_e", (0.3, 2.2, 0.7), (5.9, 0.9, 0.65), gr2))
+    o.append(cyl("mat", 0.06, 0.04, 3.4, (5.2, 1.1, 2.0), "4a3526", verts=5))
+    o.append(box("vergue", (0.05, 1.3, 0.05), (5.2, 1.1, 3.1), "4a3526"))
+    for y, c in ((0.65, "b5443a"), (1.55, "e8cc54")):
+        o.append(ico("ballon", 0.16, (5.2, y, 2.85), c, sub=1))
+    d = [box("porte", (0.1, 0.8, 1.6), (-5.08, 0, 2.2), "3a2a1a"), box("porte_logis", (0.8, 0.1, 1.5), (1.0, -1.52, 1.05), "3f6f9f")]
+    for z in (4.3, 7.6):
+        d.append(box("baie", (0.1, 0.4, 0.8), (-4.62 + (z - 4.3) * 0.06, 0, z), dk))
+    for x in (0.0, 2.6):
+        for s in (-1, 1):
+            d.append(box("fenetre", (0.6, 0.1, 0.6), (x, s * 1.52, 1.7), "e3c66a"))
+            d.append(box("volet", (0.2, 0.1, 0.6), (x + 0.42, s * 1.53, 1.7), "3f6f9f"))
+    export_static("d6_centre", o + [roof] + layer3(d), "script Blender")
+
+
+def make_keeper_house():
+    def extra(w, d, wh):
+        e = [box("soubassement", (w + 0.04, 0.08, 0.5), (0, -d / 2 - 0.02, 0.65), "77756d"), box("soubassement2", (w + 0.04, 0.08, 0.5), (0, d / 2 + 0.02, 0.65), "77756d")]
+        e.append(box("bouee", (0.5, 0.1, 0.5), (w * 0.36, -d / 2 - 0.05, 1.5), "d2693a"))
+        e.append(box("bouee_trou", (0.24, 0.12, 0.24), (w * 0.36, -d / 2 - 0.06, 1.5), "e9e5d8"))
+        e.append(box("banc", (1.0, 0.3, 0.1), (-w * 0.25, -d / 2 - 0.3, 0.55), "6f5638"))
+        return e
+    make_house("d6_bati", 3.6, 2.8, 2.1, "e4dfd0", ["55606c", "4c5662", "5f6a76"], 13, timber=False, door="2f5a4a", extra=extra)
+
+
+def make_seastack():
+    o = [rock("pile1", 0.9, (0, 0, 0.7), "55564f", (1.15, 0.95, 1.3), 4, 0.1),
+         rock("pile2", 0.7, (0.15, 0.1, 1.9), "62635c", (1.0, 0.9, 1.25), 7, 0.1, (0.1, 0.12, 0.6)),
+         rock("pile3", 0.48, (0.25, 0.0, 2.85), "55564f", (0.9, 0.8, 1.3), 9, 0.1, (0.0, -0.15, 1.2)),
+         rock("eboulis", 0.5, (-0.9, 0.5, 0.25), "62635c", (1.2, 0.9, 0.6), 12, 0.1),
+         rock("eboulis2", 0.38, (0.8, -0.7, 0.2), "4d4e48", (1.1, 1.0, 0.6), 14, 0.1)]
+    o.append(box("guano", (0.5, 0.4, 0.05), (0.25, 0.0, 3.42), "e6e4da", rot=(0.0, -0.15, 0.3)))
+    o.append(box("coulure", (0.07, 0.25, 0.7), (0.52, 0.05, 3.0), "dcdad0", rot=(0, 0.12, 0.3)))
+    o.append(box("corps", (0.2, 0.16, 0.42), (0.25, 0.0, 3.68), "1c1e20", rot=(0, 0.25, 0)))
+    o.append(box("cou", (0.09, 0.09, 0.3), (0.34, 0.0, 3.98), "1c1e20", rot=(0, 0.5, 0)))
+    o.append(box("bec", (0.2, 0.05, 0.05), (0.5, 0.0, 4.1), "c9a44a"))
+    for s in (-1, 1):
+        w = box("aile", (0.1, 0.42, 0.3), (0.2, s * 0.26, 3.72), "26292c", rot=(s * 0.5, 0.2, 0))
+        w["double"] = 1
+        o.append(w)
+    o.append(box("mousse", (0.7, 0.5, 0.05), (-0.5, -0.5, 0.42), "6f8a4a", rot=(0.1, 0.1, 0.4)))
+    export_static("d6_grand", o, "script Blender")
+
+
+def make_gorse():
+    rnd = random.Random(15)
+    o = [ico("touffe", 0.55, (0, 0, 0.3), "4f6f38", sub=1, scale=(1.2, 1.0, 0.6), jitter=0.08, seed=2),
+         ico("touffe2", 0.4, (0.45, 0.25, 0.25), "5d7d42", sub=1, scale=(1.1, 1.0, 0.65), jitter=0.07, seed=3),
+         ico("touffe3", 0.34, (-0.4, -0.3, 0.2), "456434", sub=1, scale=(1.1, 1.0, 0.6), jitter=0.06, seed=4)]
+    for i in range(16):
+        a, r = rnd.uniform(0, 6.283), rnd.uniform(0.0, 0.6)
+        o.append(box("fleur", (0.11, 0.11, 0.09), (math.cos(a) * r + 0.05, math.sin(a) * r, 0.42 + 0.22 * (1 - r) + rnd.uniform(0, 0.08)), rnd.choice(("f0cf3a", "e8bd2a", "f6dc5a")), rot=(0, 0, rnd.uniform(0, 1.5))))
+    export_static("d6_petit", o, "script Blender")
+
+
+def make_shipyard():
+    wd, dw, oak, pl = "6b5137", "4a3826", "a98755", "c2a474"
+    rnd = random.Random(17)
+    o = [box("socle", (11.6, 4.4, 0.25), (1.0, 0, 0.125), "8a7a5c")]
+    for i in range(12):
+        o.append(box("traverse", (0.22, 3.4, 0.16), (-3.4 + i * 0.8, 0, 0.33), dw))
+    for s in (-1, 1):
+        o.append(box("longrine", (9.4, 0.22, 0.2), (1.0, s * 0.9, 0.45), wd))
+    L, W, H = 8.2, 2.7, 2.0
+    h = hull("bordage", L, W, H, [oak, pl, oak, "9a7848", "8f6f42"])
+    h.matrix_world = Matrix.Translation((1.2, 0, H + 0.6)) @ Matrix.Diagonal((1, 1, -1, 1))
+    fix_normals(h)
+    o.append(h)
+    o.append(box("quille", (L * 0.96, 0.2, 0.26), (1.2, 0, 0.66), dw))
+    o.append(box("etrave", (0.24, 0.2, 2.6), (1.2 + L / 2 - 0.25, 0, 1.9), dw, rot=(0, 0.35, 0)))
+    o.append(box("etambot", (0.24, 0.2, 2.2), (1.2 - L / 2 + 0.2, 0, 1.7), dw, rot=(0, -0.18, 0)))
+    for i in range(9):
+        t = -0.8 + i * 0.2
+        wf = max(0.02, (1 - t * t)) ** 0.55
+        x = 1.2 + t * L / 2
+        for s in (-1, 1):
+            hh = rnd.choice((0.5, 0.8, 0.8, 1.1)) if i in (1, 2, 3, 6) else 0.0
+            if hh:
+                o.append(box("membrure", (0.14, 0.12, hh), (x, s * W / 2 * wf, H + 0.6 + hh / 2), dw, rot=(s * -0.12, 0, 0)))
+        if i % 2 == 0:
+            o.append(box("barrot", (0.14, W * wf, 0.12), (x, 0, H + 0.5), wd))
+    for x in (-1.2, 1.2, 3.6):
+        for s in (-1, 1):
+            o.append(box("accore", (0.12, 0.12, 2.3), (x, s * 1.75, 1.25), wd, rot=(s * 0.42, 0, 0)))
+    for s in (-1, 1):
+        for x in (-2.4, 0.0, 2.4, 4.8):
+            o.append(box("perche", (0.1, 0.1, 3.4), (x, s * 2.05, 1.95), wd))
+        o.append(box("plancher", (7.6, 0.5, 0.08), (1.2, s * 1.9, 2.3), pl))
+        o.append(box("lisse", (7.6, 0.07, 0.07), (1.2, s * 2.05, 3.2), wd))
+    o.append(box("echelle", (0.5, 0.06, 2.6), (4.0, -2.25, 1.3), dw, rot=(-0.2, 0, 0)))
+    for s in (-1, 1):
+        o.append(box("bigue", (0.2, 0.2, 8.6), (-3.9, s * 0.95, 4.4), wd, rot=(s * 0.22, 0.12, 0)))
+    o.append(box("bigue3", (0.16, 0.16, 8.9), (-2.4, 0, 4.4), wd, rot=(0, -0.3, 0)))
+    o.append(box("tete", (0.5, 0.5, 0.3), (-3.55, 0, 8.55), dw))
+    o.append(box("palan", (0.24, 0.16, 0.4), (-3.5, 0, 7.9), "34312e"))
+    o.append(box("cable", (0.04, 0.04, 3.6), (-3.5, 0, 5.9), "d0c49a"))
+    o.append(box("madrier", (1.8, 0.3, 0.3), (-3.5, 0, 4.0), oak, rot=(0, 0.1, 0.3)))
+    o.append(cyl("cabestan", 0.4, 0.5, 0.8, (-5.0, 0, 0.65), dw, verts=8))
+    o.append(box("barre", (1.7, 0.08, 0.08), (-5.0, 0, 0.9), wd, rot=(0, 0, 0.5)))
+    o.append(box("barre2", (1.7, 0.08, 0.08), (-5.0, 0, 0.9), wd, rot=(0, 0, 2.07)))
+    for i in range(5):
+        o.append(box("planche", (2.4, 0.3, 0.07), (5.5 + rnd.uniform(-0.1, 0.1), 1.3 + (i % 3) * 0.32, 0.3 + (i // 3) * 0.08), pl if i % 2 else oak, rot=(0, 0, rnd.uniform(-0.05, 0.05))))
+    o += barrel(6.2, -1.5, z=0.61) + barrel(5.5, -1.6, z=0.61)
+    o.append(cyl("goudron", 0.24, 0.24, 0.04, (6.2, -1.5, 0.98), "120f0c", verts=8))
+    export_static("d7_centre", o, "script Blender", double=True)
+
+
+def make_sawshed():
+    def extra(w, d, wh):
+        e = []
+        for i in range(4):
+            e.append(box("planche", (0.3, 0.07, wh * 0.95), (-w * 0.4 + i * 0.2, -d / 2 - 0.14 - i * 0.03, wh * 0.48), "c2a474" if i % 2 else "a98755", rot=(-0.12, 0, 0)))
+        e.append(box("etabli", (1.3, 0.5, 0.1), (w * 0.2, d / 2 + 0.4, 0.8), "8a6a44"))
+        for sx in (-0.5, 0.5):
+            e.append(box("treteau", (0.1, 0.5, 0.75), (w * 0.2 + sx, d / 2 + 0.4, 0.4), "5a4630"))
+        e.append(box("scie", (0.9, 0.04, 0.2), (w * 0.2, d / 2 + 0.4, 0.96), "b8bcc0"))
+        return e
+    make_house("d7_bati", 4.2, 3.0, 2.3, "4f4034", ["8a6e4c", "7a6042", "96784f"], 19, timber=True, win="2a2420", door="2a2118", extra=extra)
+
+
+def make_logs():
+    rnd = random.Random(21)
+    o = []
+    for row, n in enumerate((3, 2, 1)):
+        for i in range(n):
+            y = (i - (n - 1) / 2) * 0.62
+            x = rnd.uniform(-0.1, 0.1)
+            o.append(cyl("grume", 0.3, 0.27, 3.0, (x, y, 0.3 + row * 0.53), rnd.choice(("7a5a3a", "6b4e32", "84633f")), verts=8, rot=(0, math.pi / 2, 0)))
+            o.append(cyl("coupe", 0.24, 0.24, 0.04, (1.5 + x, y, 0.3 + row * 0.53), "d2b07a", verts=8, rot=(0, math.pi / 2, 0)))
+    for s in (-1, 1):
+        o.append(box("cale", (0.14, 0.14, 0.9), (s * 0.9, -1.0, 0.45), "4a3826"))
+        o.append(box("cale2", (0.14, 0.14, 0.9), (s * 0.9, 1.0, 0.45), "4a3826"))
+    o.append(cyl("espar", 0.13, 0.07, 5.2, (-1.2, 1.25, 2.6), "b89868", verts=6, rot=(0.03, 0.05, 0)))
+    o.append(cyl("espar2", 0.11, 0.06, 4.4, (-0.85, 1.4, 2.2), "a98755", verts=6, rot=(-0.04, 0.02, 0)))
+    o.append(box("ligature", (0.5, 0.3, 0.12), (-1.0, 1.32, 1.6), "d0c49a"))
+    o.append(box("hache", (0.06, 0.06, 0.9), (1.2, -1.2, 0.5), "6f5638", rot=(0.4, 0, 0)))
+    o.append(box("fer", (0.26, 0.05, 0.2), (1.2, -1.36, 0.9), "b8bcc0", rot=(0.4, 0, 0)))
+    export_static("d7_grand", o, "script Blender")
+
+
+def make_yardstuff():
+    o = barrel(-0.4, 0.3)
+    o.append(cyl("goudron", 0.24, 0.24, 0.04, (-0.4, 0.3, 0.73), "120f0c", verts=8))
+    o.append(cyl("cordage", 0.34, 0.3, 0.16, (0.45, 0.5, 0.08), "d0c49a", verts=9))
+    o.append(cyl("cordage2", 0.26, 0.22, 0.14, (0.45, 0.5, 0.22), "c4b88c", verts=9))
+    o.append(box("verge", (0.09, 0.09, 1.3), (0.2, -0.55, 0.45), "34312e", rot=(0, 1.2, 0.4)))
+    o.append(box("jas", (0.07, 0.8, 0.07), (0.72, -0.33, 0.68), "34312e", rot=(0, 0, 0.4)))
+    for s in (-1, 1):
+        o.append(box("patte", (0.09, 0.5, 0.09), (-0.32 + s * 0.08, -0.72 - s * 0.2, 0.2), "34312e", rot=(s * 0.7, 0, 0.4)))
+    for i in range(3):
+        o.append(box("planche", (1.2, 0.24, 0.06), (-0.5, -0.5 + i * 0.05, 0.04 + i * 0.07), "c2a474" if i % 2 else "a98755", rot=(0, 0, -0.5 + i * 0.12)))
+    export_static("d7_petit", o, "script Blender")
+
+
+def make_dolmen():
+    g1, g2, g3, moss = "8f8c80", "7c796e", "a19d8f", "6f8a4a"
+    rnd = random.Random(23)
+    o = [cyl("tertre", 5.4, 4.6, 0.5, (1.0, 0, 0.25), "6f7f4a", verts=14)]
+    o[0].scale = (1.0, 0.42, 1.0)
+    apply_tf(o[0])
+    o.append(rock("menhir", 1.0, (-3.3, 0, 3.6), g1, (0.95, 0.7, 3.9), 5, 0.06, (0.03, -0.05, 0.3)))
+    o.append(rock("cale1", 0.5, (-3.9, 0.7, 0.5), g2, (1.2, 1.0, 0.6), 6))
+    o.append(rock("cale2", 0.45, (-2.7, -0.8, 0.5), g3, (1.2, 1.0, 0.6), 7))
+    for i, (x, y, hh, rz) in enumerate(((0.2, -1.0, 1.3, 0.2), (0.3, 1.0, 1.25, -0.15), (2.6, -1.0, 1.2, -0.1), (2.7, 1.0, 1.3, 0.25), (3.6, 0.0, 1.15, 1.5))):
+        o.append(rock("orthostate%d" % i, 0.6, (x, y, 0.5 + hh * 0.75), g2 if i % 2 else g1, (0.9, 0.55, hh * 1.3), 30 + i, 0.06, (0, 0, rz)))
+    o.append(rock("table", 1.0, (1.6, 0, 2.75), g3, (2.5, 1.7, 0.42), 41, 0.05, (0.04, 0.03, 0.1)))
+    o.append(rock("table2", 0.6, (-0.2, 0.1, 2.5), g1, (1.4, 1.5, 0.4), 43, 0.05, (0, -0.12, 0)))
+    o.append(box("lichen", (0.8, 0.5, 0.04), (2.2, 0.3, 3.17), "a3a06a", rot=(0.04, 0.03, 0.6)))
+    o.append(box("mousse", (1.2, 0.8, 0.05), (1.0, -0.4, 3.17), moss, rot=(0.04, 0.03, 0.2)))
+    for k in range(7):
+        a = -0.9 + k * 0.3
+        hh = rnd.uniform(0.7, 1.3)
+        o.append(rock("cercle%d" % k, 0.36, (5.6 + rnd.uniform(-0.1, 0.1) - abs(a) * 0.9, math.sin(a) * 2.1, 0.5 + hh * 0.5), g1 if k % 2 else g2, (0.9, 0.7, hh * 1.5), 50 + k, 0.07, (0, 0, a)))
+    for k in range(8):
+        a = k * math.pi / 4
+        o.append(rock("foyer%d" % k, 0.17, (-0.9 + math.cos(a) * 0.5, -1.35 + math.sin(a) * 0.5, 0.56), g2, (1.0, 1.0, 0.8), 70 + k))
+    for k in range(3):
+        o.append(box("buche", (0.75, 0.12, 0.12), (-0.9, -1.35, 0.62 + k * 0.04), "3a2a1a", rot=(0, 0.2, k * 1.05)))
+    o.append(cyl("flamme", 0.2, 0.0, 0.5, (-0.9, -1.35, 0.95), "ff8a1a", verts=5))
+    o.append(cyl("flamme2", 0.12, 0.0, 0.34, (-0.8, -1.3, 0.86), "ffd24a", verts=4))
+    d = [box("spirale", (0.06, 0.5, 0.5), (-3.92, 0.42, 2.6), "5f5c52", rot=(0, 0, 0.3)), box("spirale2", (0.07, 0.24, 0.24), (-3.93, 0.42, 2.6), g3, rot=(0, 0, 0.3)),
+         box("ombre", (1.9, 1.3, 1.0), (1.5, 0, 1.3), "2c2d2a")]
+    export_static("d8_centre", o + layer3(d), "script Blender")
+
+
+def make_stonehut():
+    g1, thatch = "8f8c80", ["9c7f48", "8a6e3c", "a88a52"]
+    rnd = random.Random(25)
+    o = [cyl("mur", 1.55, 1.45, 1.4, (0, 0, 0.7), g1, verts=12)]
+    for k in range(18):
+        a = k * math.pi / 9 + rnd.uniform(-0.1, 0.1)
+        z = rnd.choice((0.35, 0.75, 1.15))
+        o.append(box("moellon", (0.1, rnd.uniform(0.35, 0.55), 0.26), (math.cos(a) * 1.5, math.sin(a) * 1.5, z), rnd.choice(("7c796e", "a19d8f", "86837a")), rot=(0, 0, a)))
+    roofs = []
+    for i, (r1, r2, z, hh) in enumerate(((1.95, 1.3, 1.65, 0.7), (1.35, 0.7, 2.3, 0.7), (0.75, 0.05, 2.95, 0.7))):
+        c = cyl("chaume%d" % i, r1, r2, hh, (0, 0, z), thatch[i], verts=12)
+        c["layer"] = 1
+        c["double"] = 1
+        roofs.append(c)
+    d = [box("porte", (0.7, 0.12, 1.1), (0, -1.5, 0.6), "22201c"), box("linteau", (0.95, 0.2, 0.18), (0, -1.5, 1.22), "a19d8f"),
+         box("peau", (0.6, 0.06, 0.9), (0.2, -1.58, 0.62), "8a6a44", rot=(0, 0.1, 0))]
+    top = cyl("faitage", 0.16, 0.1, 0.3, (0, 0, 3.4), "6a5a48", verts=6)
+    top["layer"] = 2
+    export_static("d8_bati", o + roofs + layer3(d) + [top], "script Blender")
+
+
+def make_menhir():
+    o = [rock("menhir", 0.62, (0, 0, 1.75), "8f8c80", (0.95, 0.65, 3.0), 27, 0.06, (0.05, 0.04, 0.4)),
+         rock("petit", 0.42, (1.0, 0.45, 0.85), "7c796e", (0.9, 0.7, 2.2), 29, 0.07, (-0.16, 0.1, 1.1)),
+         rock("couche", 0.4, (-0.9, -0.6, 0.25), "a19d8f", (1.9, 0.8, 0.6), 31, 0.07, (0, 0, 0.7))]
+    o.append(box("lichen", (0.3, 0.06, 0.5), (0.02, -0.4, 2.0), "a3a06a", rot=(0.05, 0.04, 0.4)))
+    o.append(box("mousse", (0.6, 0.1, 0.5), (0.0, -0.42, 0.5), "6f8a4a", rot=(0.05, 0.04, 0.4)))
+    o.append(box("herbe", (1.4, 1.0, 0.05), (0.1, 0, 0.03), "5f7f40", rot=(0, 0, 0.5)))
+    export_static("d8_grand", o, "script Blender")
+
+
+def make_heather():
+    rnd = random.Random(33)
+    o = [ico("touffe", 0.5, (0, 0, 0.2), "5a6a44", sub=1, scale=(1.25, 1.0, 0.5), jitter=0.07, seed=5),
+         ico("touffe2", 0.36, (0.4, -0.3, 0.18), "4f5f3e", sub=1, scale=(1.2, 1.0, 0.55), jitter=0.06, seed=6)]
+    for i in range(22):
+        a, r = rnd.uniform(0, 6.283), rnd.uniform(0.0, 0.62)
+        x, y = math.cos(a) * r + 0.1, math.sin(a) * r * 0.85 - 0.08
+        o.append(box("brin", (0.09, 0.09, rnd.uniform(0.16, 0.3)), (x, y, 0.36 + 0.14 * (1 - r)), rnd.choice(("a8589a", "9a4a8c", "b96aa8", "8c4584")), rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(0, 1.5))))
+    export_static("d8_petit", o, "script Blender")
+
+
 guarded("carte", make_terrain)
 for _i in range(1, len(SCENES)):
     guarded("carte%d" % _i, lambda _i=_i: make_terrain(_i))
@@ -1790,7 +2109,10 @@ guarded("d1_centre", make_chapel)
 guarded("d1_bati", make_vault)
 guarded("d1_grand", make_cypress)
 guarded("d1_petit", make_tomb)
-for _n, _f in (("d2_centre", make_harbour), ("d2_bati", make_warehouse), ("d2_grand", make_crane), ("d2_petit", make_barrels), ("d3_centre", make_saltbarn), ("d3_bati", make_hut), ("d3_grand", make_mulon), ("d3_petit", make_reeds), ("d4_centre", make_keep), ("d4_bati", make_ruintower), ("d4_petit", make_rubble), ("d5_centre", make_hall), ("d5_bati", make_fisher_house), ("d5_grand", make_nets), ("d5_petit", make_boat)):
+for _n, _f in (("d2_centre", make_harbour), ("d2_bati", make_warehouse), ("d2_grand", make_crane), ("d2_petit", make_barrels), ("d3_centre", make_saltbarn), ("d3_bati", make_hut), ("d3_grand", make_mulon), ("d3_petit", make_reeds), ("d4_centre", make_keep), ("d4_bati", make_ruintower), ("d4_petit", make_rubble), ("d5_centre", make_hall), ("d5_bati", make_fisher_house), ("d5_grand", make_nets), ("d5_petit", make_boat),
+               ("d6_centre", make_greatlight), ("d6_bati", make_keeper_house), ("d6_grand", make_seastack), ("d6_petit", make_gorse),
+               ("d7_centre", make_shipyard), ("d7_bati", make_sawshed), ("d7_grand", make_logs), ("d7_petit", make_yardstuff),
+               ("d8_centre", make_dolmen), ("d8_bati", make_stonehut), ("d8_grand", make_menhir), ("d8_petit", make_heather)):
     guarded(_n, _f)
 for kind, tgt in (("noye", 430), ("coureur", 390), ("bouffi", 480), ("scaphandrier", 420)):
     guarded("z_" + kind, lambda kind=kind, tgt=tgt: make_zombie(kind, tgt))

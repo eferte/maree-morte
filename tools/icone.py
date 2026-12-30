@@ -1,5 +1,5 @@
-# icone.py - dessine assets/mareemorte.ico et le pose dans un exe.
-# Usage : python tools/icone.py [build/mareemorte.exe ...]
+# icone.py - dessine assets/mareemortelle.ico et le pose dans un exe.
+# Usage : python tools/icone.py [build/mareemortelle.exe ...]
 import ctypes, io, math, struct, sys
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -86,8 +86,8 @@ def attach(ico, exe):
 
 if __name__ == "__main__":
     im = draw()
-    write_ico(im, "assets/mareemorte.ico")
-    im.resize((256, 256), Image.LANCZOS).save("assets/mareemorte.png")
+    write_ico(im, "assets/mareemortelle.ico")
+    im.resize((256, 256), Image.LANCZOS).save("assets/mareemortelle.png")
     for exe in sys.argv[1:]:
-        attach("assets/mareemorte.ico", exe)
+        attach("assets/mareemortelle.ico", exe)
         print("icone posee :", exe)

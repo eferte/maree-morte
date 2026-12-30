@@ -10,7 +10,7 @@ from scipy import ndimage as ndi
 S = 4096
 N = 56.0
 PX = S / N
-FILES = ["carte.bin", "carte1.bin", "carte2.bin", "carte3.bin", "carte4.bin", "carte5.bin"]
+FILES = ["carte.bin"] + ["carte%d.bin" % i for i in range(1, 9)]
 PAL = [
     [0xd9cb9e, 0x9aa55a, 0x6f9d48, 0x4c7c38, 0xb1aa98],
     [0xcfc5a6, 0x8f9468, 0x5f8450, 0x41663c, 0x9d9a90],
@@ -18,6 +18,9 @@ PAL = [
     [0xdad5c4, 0xc4c1a8, 0x93a070, 0x778758, 0xc9c4b2],
     [0xd4c79c, 0x92965e, 0x688e48, 0x4c7036, 0xa29c8c],
     [0xe0d2a4, 0xb6ac74, 0x7da650, 0x5c8a40, 0xc2b79c],
+    [0xcbc4ae, 0x8f9070, 0x6c8a54, 0x4f6f42, 0x9a9a94],
+    [0xd8c898, 0xb0a070, 0x86984e, 0x66803e, 0xb8a888],
+    [0xd0c4a0, 0x9a9068, 0x7a8a50, 0x5c6e40, 0xa8a496],
 ]
 
 
@@ -169,7 +172,7 @@ def build(folder, si):
     fcol = np.where((fid * 37.0 % 1.0 > 0.5)[..., None], lin(0xf2efe0), lin(0xe8cc54))
     c = mix(c, dryg * (0.9 + 0.2 * g2[..., None]), kg1)
     c = mix(c, grass, kg2)
-    if si in (0, 4, 5):
+    if si in (0, 4, 5, 8):
         c = mix(c, fcol, fl * dens * kg2 * 0.9)
 
     flat = smooth((H - 5.0) / 0.3) * (1.0 - smooth((slope - 0.5) / 0.4))
@@ -213,6 +216,35 @@ def build(folder, si):
         rut = np.maximum(band(Y + 3.0, 6.0, 0.2, 0.05) - band(Y + 3.0, 6.0, 0.12, 0.05), band(X + 1.5, 11.0, 0.2, 0.05) - band(X + 1.5, 11.0, 0.12, 0.05))
         dirt = dirt * (1.0 - 0.16 * np.clip(rut, 0, 1))[..., None]
         c = mix(c, dirt, lane * 0.9)
+    elif si == 6:
+        k = smooth((fbm(rng, 3.3, 3) - 0.48) * 7.0) * smooth((H - 5.0) / 0.3)
+        s1, s2, sid = cells(X, Y, 1.5, 61, 0.9)
+        joint = smooth((s2 - s1) / 0.06)
+        slab = lin(0x7d7e78)[None, None, :] * ((0.78 + 0.34 * sid) * (0.93 + 0.06 * g2 + 0.1 * n2))[..., None]
+        slab = mix(slab, lin(0xa9ad8c), smooth((nf - 0.62) / 0.1) * 0.45)
+        slab = mix(mix(c, lin(0x3f4238), 0.7), slab, joint)
+        c = mix(c, slab, k * 0.92)
+    elif si == 7:
+        chips = smooth((fbm(rng, 2.0, 3) - 0.5) * 5.0) * flat
+        dust = lin(0xd9c08a)[None, None, :] * (0.88 + 0.1 * g1 + 0.1 * n2)[..., None]
+        c = mix(c, dust, chips * 0.6)
+        c1, c2, cid = cells(X, Y, 0.2, 73, 1.0)
+        shav = (cid > 0.8) & (c1 < 0.035)
+        c = mix(c, lin(0xead9aa), shav * chips * 0.8)
+        lane = np.maximum(band(Y + 1.0, 5.0, 0.7, 0.2), band(X + 3.0, 9.0, 0.6, 0.2)) * flat
+        mudl = lin(0x9a8460)[None, None, :] * (0.84 + 0.1 * g2 + 0.16 * n2)[..., None]
+        rut = np.maximum(band(Y + 1.0, 5.0, 0.36, 0.05) - band(Y + 1.0, 5.0, 0.26, 0.05), band(X + 3.0, 9.0, 0.32, 0.05) - band(X + 3.0, 9.0, 0.22, 0.05))
+        mudl = mudl * (1.0 - 0.22 * np.clip(rut, 0, 1))[..., None]
+        c = mix(c, mudl, lane * 0.9)
+    elif si == 8:
+        R = np.hypot(X - 28.0, Y - 28.0)
+        heath = smooth((fbm(rng, 2.5, 3) - 0.5) * 6.0) * flat
+        tuft = smooth((fbm(rng, 0.5, 3) - 0.42) / 0.12)
+        hcol = mix(np.broadcast_to(lin(0x6f5a70), (S, S, 3)), lin(0xa0649a), tuft) * (0.86 + 0.12 * g2 + 0.08 * blades)[..., None]
+        c = mix(c, hcol, heath * 0.62)
+        ring = band(R + 1.0 + (nf - 0.5) * 0.8, 4.5, 0.35, 0.2) * smooth((13.0 - R) / 1.0) * flat
+        earth = lin(0xa89a78)[None, None, :] * (0.84 + 0.1 * g2 + 0.16 * n2)[..., None]
+        c = mix(c, earth, ring * 0.85)
 
     rk = smooth((slope - 1.0) / 0.5) * np.where(H > 3.9, 1.0, 0.45) * (1.0 - 0.75 * smooth((H - 5.2) / 0.4) * (1.0 - smooth((slope - 2.2) / 0.6)))
     strata = fbm(rng, 0.9, 3)
@@ -258,6 +290,6 @@ def build(folder, si):
 
 if __name__ == "__main__":
     folder = sys.argv[1]
-    which = [int(a) for a in sys.argv[2:]] or list(range(6))
+    which = [int(a) for a in sys.argv[2:]] or list(range(len(FILES)))
     for si in which:
         build(folder, si)

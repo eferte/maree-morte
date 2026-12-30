@@ -13,15 +13,15 @@ pub const INF: u32 = 4000000u32
 pub const M_ABBAYE: u64 = 4u64
 pub const M_EPAVE: u64 = 11u64
 pub const M_TOUR: u64 = 12u64
-pub const M_SCENE: u64 = 27u64
-pub const SCENES: u64 = 6u64
-pub const SCENE_LEN: u64 = 25u64
+pub const M_SCENE: u64 = 30u64
+pub const SCENES: u64 = 9u64
+pub const SCENE_LEN: u64 = 30u64
 
 pub fn scene_name(s: u64) -> str {
-    match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", _ => "Le village de pêcheurs" }
+    match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", 5u64 => "Le village de pêcheurs", 6u64 => "Le phare des brisants", 7u64 => "Le chantier naval", _ => "Les pierres levées" }
 }
 pub fn goal_name(s: u64) -> str {
-    match s { 0u64 => "Abbaye", 1u64 => "Chapelle", 2u64 => "Capitainerie", 3u64 => "Grenier à sel", 4u64 => "Donjon", _ => "Halle" }
+    match s { 0u64 => "Abbaye", 1u64 => "Chapelle", 2u64 => "Capitainerie", 3u64 => "Grenier à sel", 4u64 => "Donjon", 5u64 => "Halle", 6u64 => "Grand phare", 7u64 => "Nef en chantier", _ => "Dolmen" }
 }
 pub fn dmesh(g: Game, kind: u64) -> u64 {
     if g.scene == 0u64 { return kind + 4u64 }
@@ -31,7 +31,7 @@ pub fn dmesh(g: Game, kind: u64) -> u64 {
     if m < g.meshes.len() && g.meshes[m].tris.len() > 0u64 { m } else { kind + 4u64 }
 }
 pub fn scene_hp(s: u64) -> f32 {
-    match s { 1u64 => 1.13, 2u64 => 0.89, 3u64 => 0.87, 4u64 => 1.03, 5u64 => 0.98, _ => 1.0 }
+    match s { 1u64 => 1.13, 2u64 => 0.89, 3u64 => 0.87, 4u64 => 1.03, 5u64 => 0.98, 6u64 => 1.0, 7u64 => 0.9, 8u64 => 1.0, _ => 1.0 }
 }
 pub fn withers(scene: u64, kind: u64) -> bool {
     if kind < 2u64 || kind > 5u64 { return false }
@@ -76,8 +76,11 @@ pub const T_TREBUCHET: u64 = 8u64
 pub const T_RELIQUAIRE: u64 = 9u64
 pub const T_BALISTE: u64 = 10u64
 pub const T_ORGUE: u64 = 11u64
-pub const T_GLAS: u64 = 12u64
-pub const KINDS: u64 = 13u64
+pub const T_CORNE: u64 = 12u64
+pub const T_HARPON: u64 = 13u64
+pub const T_POIX: u64 = 14u64
+pub const T_ELME: u64 = 15u64
+pub const KINDS: u64 = 16u64
 
 @derive(Copy) pub struct Decor { kind: u64, x: f32, y: f32, dir: u64, sc: f32 }
 @derive(Copy) pub struct Zombie {
@@ -226,19 +229,19 @@ pub fn z_name(k: u64) -> str { match k { 0u64 => "Noyé", 1u64 => "Coureur", 2u6
 pub fn t_cost(k: u64) -> u64 {
     match k {
         0u64 => 60u64, 1u64 => 130u64, 2u64 => 90u64, 3u64 => 110u64, 4u64 => 220u64, 5u64 => 40u64, 6u64 => 170u64,
-        7u64 => 70u64, 8u64 => 260u64, 9u64 => 240u64, 10u64 => 280u64, 11u64 => 320u64, _ => 400u64,
+        7u64 => 70u64, 8u64 => 260u64, 9u64 => 240u64, 10u64 => 280u64, 11u64 => 320u64, 12u64 => 400u64, 13u64 => 300u64, 14u64 => 340u64, _ => 450u64,
     }
 }
 pub fn t_range(k: u64) -> f32 {
     match k {
         0u64 => 7.5, 1u64 => 7.0, 2u64 => 4.8, 3u64 => 7.5, 4u64 => 11.5, 5u64 => 0.95, 6u64 => 4.6,
-        7u64 => 2.3, 8u64 => 16.0, 9u64 => 4.5, 10u64 => 12.0, 11u64 => 7.0, _ => 40.0,
+        7u64 => 2.3, 8u64 => 16.0, 9u64 => 4.5, 10u64 => 12.0, 11u64 => 7.0, 12u64 => 6.0, 13u64 => 10.5, 14u64 => 9.0, _ => 8.0,
     }
 }
 pub fn t_name(k: u64) -> str {
     match k {
         0u64 => "Arbalète", 1u64 => "Bombarde", 2u64 => "Salière", 3u64 => "Cloche", 4u64 => "Phare", 5u64 => "Herse", 6u64 => "Feu grégeois",
-        7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Reliquaire", 10u64 => "Baliste", 11u64 => "Orgue", _ => "Glas",
+        7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Reliquaire", 10u64 => "Baliste", 11u64 => "Orgue", 12u64 => "Corne de brume", 13u64 => "Harpon", 14u64 => "Poix", _ => "Feu Saint-Elme",
     }
 }
 pub fn t_reach(t: Tower) -> f32 {
@@ -247,7 +250,7 @@ pub fn t_reach(t: Tower) -> f32 {
 pub fn t_role(k: u64) -> str {
     match k {
         0u64 => "Tir rapide", 1u64 => "Dégâts de zone", 2u64 => "Ralentit", 3u64 => "Appât", 4u64 => "Rayon continu", 5u64 => "Piège", 6u64 => "Feu de zone",
-        7u64 => "Piège", 8u64 => "Siège", 9u64 => "Renfort", 10u64 => "Perforant", 11u64 => "Salve", _ => "Fige la baie",
+        7u64 => "Piège", 8u64 => "Siège", 9u64 => "Renfort", 10u64 => "Perforant", 11u64 => "Salve", 12u64 => "Souffle qui fige", 13u64 => "Cloue sur place", 14u64 => "Englue et brûle", _ => "Éclair en chaîne",
     }
 }
 pub fn t_stats(k: u64) -> str {
@@ -264,14 +267,17 @@ pub fn t_stats(k: u64) -> str {
         9u64 => "+25 % de dégâts à moins de 4,5 cases",
         10u64 => "140 à toute la file · un tir toutes les 2,2 s · portée 12",
         11u64 => "12 par tir · 7,7 tirs/s · portée 7",
-        _ => "Fige 4 s tous les noyés · repos 60 s",
+        12u64 => "60 en zone · fige 2 s · un souffle toutes les 9 s · portée 6",
+        13u64 => "260 par tir · cloue 1,6 s · un tir toutes les 2,4 s · portée 10,5",
+        14u64 => "40 en zone, puis brûlure 22/s et lenteur 4 s · un tir toutes les 3,4 s · portée 9",
+        _ => "90, puis saute sur 4 noyés voisins · un tir toutes les 1,6 s · portée 8",
     }
 }
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
 pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
 pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
-pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_GLAS }
+pub fn t_active(k: u64) -> bool { k == T_CLOCHE }
 pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 0u64 } else { (k - 3u64) * 5u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
 pub fn unlocked(g: Game, k: u64) -> bool { g.bench || g.wave >= t_unlock(k) }
@@ -291,7 +297,10 @@ pub fn t_help(k: u64) -> str {
         9u64 => "Reliquaire — renforce les dégâts de toutes les tours voisines.",
         10u64 => "Baliste — carreau géant qui traverse toute une file de noyés.",
         11u64 => "Orgue — salve continue de petits canons, cadence très rapide.",
-        _ => "Glas — sonnez-le (clic ou S) : tous les noyés de la baie restent figés quelques secondes.",
+        12u64 => "Corne de brume — elle mugit toute seule dès que des noyés approchent : son souffle les blesse et les fige sur place.",
+        13u64 => "Harpon — trait à chaîne très puissant sur un seul noyé, qu'il cloue sur place. Fait pour les plus coriaces.",
+        14u64 => "Poix — pot de poix bouillante lancé en cloche. Le groupe touché s'englue et brûle longtemps. Aveugle de près.",
+        _ => "Feu Saint-Elme — éclair qui frappe un noyé puis saute de voisin en voisin. Redoutable contre les groupes serrés.",
     }
 }
 
@@ -614,6 +623,23 @@ fn ground_fx(scene: u64, x: f32, y: f32, h: f32, slope: f32, n: f32, c: V3) -> V
         let kk = 0.88 + 0.24 * hash01(ix, iy, 53u64)
         return mix3(c, V3 { x: stone.x * kk, y: stone.y * kk, z: stone.z * kk }, k * flat * 0.85)
     }
+    if scene == 6u64 {
+        let k = smooth01((fbm(x * 0.3, y * 0.3, 61u64) - 0.48) * 7.0)
+        let kk = 0.85 + 0.3 * fbm(x * 1.3, y * 1.3, 63u64)
+        let st = col3(0x7d7e78u32)
+        return mix3(c, V3 { x: st.x * kk, y: st.y * kk, z: st.z * kk }, k * smooth01((h - 5.0) / 0.3) * 0.85)
+    }
+    if scene == 7u64 {
+        let lane = std.f32.max(band(y + 1.0, 5.0, 0.7), band(x + 3.0, 9.0, 0.6))
+        let chips = smooth01((fbm(x * 0.5, y * 0.5, 71u64) - 0.5) * 5.0)
+        return mix3(mix3(c, col3(0xd9c08au32), chips * flat * 0.6), col3(0x9a8460u32), lane * flat * (0.7 + 0.3 * n))
+    }
+    if scene == 8u64 {
+        let r = std.f32.hypot(x - 28.0, y - 28.0)
+        let heath = smooth01((fbm(x * 0.4, y * 0.4, 81u64) - 0.5) * 6.0)
+        let ring = std.f32.max(band(r + 1.0, 4.5, 0.35), 0.0) * smooth01((13.0 - r) / 1.0)
+        return mix3(mix3(c, col3(0x8a5f86u32), heath * flat * 0.55), col3(0xa89a78u32), ring * flat * (0.6 + 0.3 * n))
+    }
     let lane = std.f32.max(band(y + 3.0, 6.0, 0.5), band(x + 1.5, 11.0, 0.45))
     mix3(c, col3(0xc7b88cu32), lane * flat * (0.7 + 0.3 * n))
 }
@@ -624,6 +650,9 @@ fn build_fine(mut g: Game) {
     let pal: [u32] = match g.scene {
         1u64 => [0xcfc5a6u32, 0x8f9468u32, 0x5f8450u32, 0x41663cu32, 0x9d9a90u32],
         2u64 => [0xd2c6a2u32, 0xa9a48eu32, 0x9b998eu32, 0x85847bu32, 0xbab5a7u32],
+        6u64 => [0xcbc4aeu32, 0x8f9070u32, 0x6c8a54u32, 0x4f6f42u32, 0x9a9a94u32],
+        7u64 => [0xd8c898u32, 0xb0a070u32, 0x86984eu32, 0x66803eu32, 0xb8a888u32],
+        8u64 => [0xd0c4a0u32, 0x9a9068u32, 0x7a8a50u32, 0x5c6e40u32, 0xa8a496u32],
         3u64 => [0xdad5c4u32, 0xc4c1a8u32, 0x93a070u32, 0x778758u32, 0xc9c4b2u32],
         4u64 => [0xd4c79cu32, 0x92965eu32, 0x688e48u32, 0x4c7036u32, 0xa29c8cu32],
         5u64 => [0xe0d2a4u32, 0xb6ac74u32, 0x7da650u32, 0x5c8a40u32, 0xc2b79cu32],
@@ -982,21 +1011,6 @@ pub fn ring_bell(mut g: Game, i: u64) {
         say(mut g, "${t_name(t.kind)} : encore ${t.cd.to_u64() + 1u64} s de repos")
         return
     }
-    if t.kind == T_GLAS {
-        g.towers[i].cd = t_act_cd(T_GLAS)
-        g.towers[i].anim = 2.0
-        let gx = t.cx.to_f32() + 0.5
-        let gy = t.cy.to_f32() + 0.5
-        g.rings.push(Ring { x: gx, y: gy, t: 0.0, max: 2.2, rad: 30.0 })
-        g.rings.push(Ring { x: gx, y: gy, t: -0.5, max: 2.2, rad: 30.0 })
-        g.shake = 0.4
-        for j in 0..g.zombies.len() {
-            if g.zombies[j].state == Z_WALK || g.zombies[j].state == Z_EMERGE { g.zombies[j].root = 4.0 }
-        }
-        say(mut g, "Le glas fige la baie")
-        sfx(mut g, 19u64)
-        return
-    }
     let bx = t.cx.to_f32() + 0.5
     let by = t.cy.to_f32() + 0.5
     let rad = t_reach(t)
@@ -1302,7 +1316,7 @@ fn move_zombie(mut g: Game, i: u64, dt: f32) {
     g.zombies[i] = z
 }
 
-pub fn t_arc(k: u64) -> bool { k == T_BOMBARDE || k == T_TREBUCHET }
+pub fn t_arc(k: u64) -> bool { k == T_BOMBARDE || k == T_TREBUCHET || k == T_POIX }
 
 pub fn sight(g: Game, x: f32, y: f32, tx: f32, ty: f32) -> bool {
     let dx = tx - x
@@ -1388,6 +1402,32 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
         g.towers[i] = t
         return
     }
+    if t.kind == T_CORNE {
+        if t.cd <= 0.0 {
+            let any = false
+            for j in 0..g.zombies.len() {
+                let z = g.zombies[j]
+                if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base { any = true }
+            }
+            if any {
+                t.cd = 9.0
+                t.anim = 1.2
+                sfx(mut g, 19u64)
+                g.shake = 0.15
+                g.rings.push(Ring { x, y, t: 0.0, max: 0.9, rad: base })
+                g.rings.push(Ring { x, y, t: -0.25, max: 0.9, rad: base })
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base {
+                        g.zombies[j].root = std.f32.max(z.root, 2.0)
+                        hurt(mut g, j, 60.0 * mult)
+                    }
+                }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
     if t.kind == T_FEU {
         let any = false
         let ax: f32 = 0.0
@@ -1458,7 +1498,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
             let zh = h_at(g, z.x, z.y)
             let rng = std.f32.max(base * 0.6, base + 0.28 * (th - zh))
             let d2 = dx * dx + dy * dy
-            let near = if t.kind == T_BOMBARDE { 2.2 * 2.2 } else if t.kind == T_TREBUCHET { 25.0 } else { 0.0 }
+            let near = if t.kind == T_BOMBARDE || t.kind == T_POIX { 2.2 * 2.2 } else if t.kind == T_TREBUCHET { 25.0 } else { 0.0 }
             if d2 < rng * rng && d2 >= near && (t_arc(t.kind) || sight(g, x, y, z.x, z.y)) {
                 let dd = std.num.min(g.dist[z.kind * N * N + cell_of(z.x, z.y)], INF - 1u32)
                 if dd < bestd {
@@ -1502,6 +1542,54 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
                     let side = std.f32.abs((q.x - x) * uy - (q.y - y) * ux)
                     if along > 0.0 && along < base * 1.15 && side < 0.75 { hurt(mut g, j, 140.0 * mult) }
                 }
+            } else if t.kind == T_HARPON {
+                t.cd = 2.4
+                t.anim = 0.25
+                sfx(mut g, 21u64)
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.4, tx: z.x, ty: z.y, tz: zh + 1.0, t: 0.0, dur: 0.3, dmg: 0.0 })
+                g.zombies[best.to_u64()].root = std.f32.max(z.root, 1.6)
+                hurt(mut g, best.to_u64(), 260.0 * mult)
+            } else if t.kind == T_POIX {
+                t.cd = 3.4
+                t.anim = 0.25
+                sfx(mut g, 20u64)
+                let px = z.x + std.f32.cos(z.head) * z_speed(z.kind) * 0.7
+                let py = z.y + std.f32.sin(z.head) * z_speed(z.kind) * 0.7
+                let d = std.f32.hypot(px - x, py - y)
+                g.shots.push(Shot { kind: 2u64, sx: x, sy: y, sz: th + 2.4, tx: px, ty: py, tz: h_at(g, px, py), t: 0.0, dur: 0.5 + d * 0.07, dmg: 40.0 * mult, rad: 2.6 })
+            } else if t.kind == T_ELME {
+                t.cd = 1.6
+                t.anim = 0.3
+                sfx(mut g, 23u64)
+                let cur = best.to_u64()
+                let fx = x
+                let fy = y
+                let fz = th + 4.6
+                let dmg = 90.0 * mult
+                let seen: Vec<u64> = []
+                for hop in 0..5u64 {
+                    let q = g.zombies[cur]
+                    let qz = h_at(g, q.x, q.y) + 1.0
+                    g.shots.push(Shot { kind: 3u64, sx: fx, sy: fy, sz: fz, tx: q.x, ty: q.y, tz: qz, t: 0.0, dur: 0.22, dmg: 0.0, rad: (hop + t.cx).to_f32() })
+                    hurt(mut g, cur, dmg)
+                    seen.push(cur)
+                    fx = q.x
+                    fy = q.y
+                    fz = qz
+                    dmg = dmg * 0.75
+                    let nxt: i64 = -1i64
+                    let nd: f32 = 3.2
+                    for j in 0..g.zombies.len() {
+                        let o = g.zombies[j]
+                        let dd = std.f32.hypot(o.x - fx, o.y - fy)
+                        if o.state == Z_WALK && dd < nd && !seen.contains(j) {
+                            nd = dd
+                            nxt = j.to_i64()
+                        }
+                    }
+                    if nxt < 0i64 { break }
+                    cur = nxt.to_u64()
+                }
             } else if t.kind == T_ARBALETE {
                 t.cd = 0.7
                 sfx(mut g, 0u64)
@@ -1530,6 +1618,20 @@ fn shots_tick(mut g: Game, dt: f32) {
         let s: Shot = g.shots[i]
         s.t = s.t + dt
         if s.t >= s.dur {
+            if s.kind == 2u64 {
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    if z.state == Z_WALK && std.f32.hypot(z.x - s.tx, z.y - s.ty) < s.rad {
+                        g.zombies[j].burn = 5.0
+                        g.zombies[j].burnd = s.dmg * 0.55
+                        g.zombies[j].slow = 6.0
+                        hurt(mut g, j, s.dmg)
+                    }
+                }
+                sfx(mut g, 2u64)
+                burst(mut g, s.tx, s.ty, s.tz + 0.2, 14u64, 0.08, 0.07, 0.06, 0.45)
+                burst(mut g, s.tx, s.ty, s.tz + 0.3, 10u64, 1.0, 0.55, 0.12, 0.5)
+            }
             if s.kind == 1u64 {
                 for j in 0..g.zombies.len() {
                     let z = g.zombies[j]

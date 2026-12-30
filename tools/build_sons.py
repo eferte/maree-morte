@@ -1,4 +1,4 @@
-# build_sons.py - synthese des musiques et bruitages de Marée Morte.
+# build_sons.py - synthese des musiques et bruitages de Marée Mortelle.
 # Usage : python tools/build_sons.py assets/sons
 import sys, os, wave
 import numpy as np
