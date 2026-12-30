@@ -554,14 +554,11 @@ fn draw_tower(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
         blob(mut g.out, sx, sy, 1.5 * k, 0.85 * k, 1.0, 0.8, 0.3, 0.22 * pulse)
     }
     if t.lvl < max_lvl(g) && g.coins >= t_up_cost(t) {
-        let ax = sx + 13.0
-        let ay = sy - 4.0 * g.kz * k - 16.0 + std.f32.sin(g.time * 5.0 + t.cy.to_f32()) * 3.0
-        let dark = rgba(0.12, 0.08, 0.02, 0.9)
-        let gold = rgba(1.0, 0.82, 0.22, 1.0)
-        tri1(mut g.out, ax, ay - 10.0, ax - 9.5, ay + 1.5, ax + 9.5, ay + 1.5, dark)
-        rect(mut g.out, ax - 4.5, ay + 1.0, 9.0, 8.5, dark)
-        tri1(mut g.out, ax, ay - 7.0, ax - 6.5, ay, ax + 6.5, ay, gold)
-        rect(mut g.out, ax - 2.5, ay, 5.0, 7.0, gold)
+        let ax = sx + 11.0
+        let ay = sy - 4.0 * g.kz * k - 10.0 + std.f32.sin(g.time * 2.5 + t.cy.to_f32()) * 1.5
+        let gold = rgba(1.0, 0.82, 0.22, 0.6)
+        tri1(mut g.out, ax, ay - 4.5, ax - 4.0, ay, ax + 4.0, ay, gold)
+        rect(mut g.out, ax - 1.5, ay, 3.0, 4.0, gold)
     }
     for l in 1..t.lvl {
         let q = l - 1u64
