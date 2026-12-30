@@ -184,7 +184,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                             v.text("mx", "Palier maximum. Le niveau ${level(g) + 1u64} en ajoute un.", small)
                         }
                         if t_active(t.kind) && t.kind != T_CLOCHE {
-                            let verb = if t.kind == T_ECLUSE { "Ouvrir (S)" } else { "Sonner (S)" }
+                            let verb = "Sonner (S)"
                             v.row("ring", ui.Box { align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if t.cd > 0.0 { wide_off } else { wide_go } }) { mut v =>
                                 v.on_click(Msg.Ring)
                                 v.text("l", if t.cd > 0.0 { "Repos : ${t.cd.to_u64() + 1u64} s" } else { verb }, if t.cd > 0.0 { lab_off } else { lab })
@@ -516,7 +516,7 @@ pub fn start(bench: bool) -> u8 needs { std.sys.Fs, ui.WindowHost, Mci, Sol } {
     let g = Game { rng: std.rand.seeded(20261229u64), bench, coins: if bench { 99999u64 } else { 300u64 } }
     let names = ["z_noye", "z_coureur", "z_bouffi", "z_scaphandrier", "abbaye", "maison", "chene", "pin", "saule", "buisson", "rocher", "epave",
         "t_arbalete", "t_arbalete_tete", "t_bombarde", "t_bombarde_tete", "t_saliere", "t_cloche",
-        "t_phare", "t_herse", "t_feu", "t_filet", "t_trebuchet", "t_ecluse", "t_reliquaire", "t_baliste", "t_orgue", "t_glas",
+        "t_phare", "t_herse", "t_feu", "t_filet", "t_trebuchet", "t_reliquaire", "t_baliste", "t_orgue", "t_glas",
         "d1_centre", "d1_bati", "d1_grand", "d1_petit", "d2_centre", "d2_bati", "d2_grand", "d2_petit", "d3_centre", "d3_bati", "d3_grand", "d3_petit",
         "d4_centre", "d4_bati", "d4_grand", "d4_petit", "d5_centre", "d5_bati", "d5_grand", "d5_petit"]
     {

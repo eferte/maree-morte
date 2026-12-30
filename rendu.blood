@@ -485,7 +485,7 @@ fn draw_tower(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
             blob(mut g.out, sx, sy - 1.0 * g.kz * k, 1.1 * k, 1.1 * k, 1.0, 0.85, 0.4, 0.3 * pulse)
         }
     } else {
-        let sw = if t.anim > 0.0 && t.kind != T_ECLUSE { if std.f32.sin(t.anim * 22.0) > 0.0 { 3u64 } else { 61u64 } } else { 0u64 }
+        let sw = if t.anim > 0.0 { if std.f32.sin(t.anim * 22.0) > 0.0 { 3u64 } else { 61u64 } } else { 0u64 }
         let m = if t.kind == T_CLOCHE { 17u64 } else { t.kind + 14u64 }
         emit(mut g, m, 0u64, (base + sw) % DIRS, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
         if t.cd <= 0.0 && !off {

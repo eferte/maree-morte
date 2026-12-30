@@ -13,7 +13,7 @@ pub const INF: u32 = 4000000u32
 pub const M_ABBAYE: u64 = 4u64
 pub const M_EPAVE: u64 = 11u64
 pub const M_TOUR: u64 = 12u64
-pub const M_SCENE: u64 = 28u64
+pub const M_SCENE: u64 = 27u64
 pub const SCENES: u64 = 6u64
 pub const SCENE_LEN: u64 = 25u64
 
@@ -73,12 +73,11 @@ pub const T_HERSE: u64 = 5u64
 pub const T_FEU: u64 = 6u64
 pub const T_FILET: u64 = 7u64
 pub const T_TREBUCHET: u64 = 8u64
-pub const T_ECLUSE: u64 = 9u64
-pub const T_RELIQUAIRE: u64 = 10u64
-pub const T_BALISTE: u64 = 11u64
-pub const T_ORGUE: u64 = 12u64
-pub const T_GLAS: u64 = 13u64
-pub const KINDS: u64 = 14u64
+pub const T_RELIQUAIRE: u64 = 9u64
+pub const T_BALISTE: u64 = 10u64
+pub const T_ORGUE: u64 = 11u64
+pub const T_GLAS: u64 = 12u64
+pub const KINDS: u64 = 13u64
 
 @derive(Copy) pub struct Decor { kind: u64, x: f32, y: f32, dir: u64, sc: f32 }
 @derive(Copy) pub struct Zombie {
@@ -222,19 +221,19 @@ pub fn z_name(k: u64) -> str { match k { 0u64 => "Noyé", 1u64 => "Coureur", 2u6
 pub fn t_cost(k: u64) -> u64 {
     match k {
         0u64 => 60u64, 1u64 => 130u64, 2u64 => 90u64, 3u64 => 110u64, 4u64 => 220u64, 5u64 => 40u64, 6u64 => 170u64,
-        7u64 => 70u64, 8u64 => 260u64, 9u64 => 300u64, 10u64 => 240u64, 11u64 => 280u64, 12u64 => 320u64, _ => 400u64,
+        7u64 => 70u64, 8u64 => 260u64, 9u64 => 240u64, 10u64 => 280u64, 11u64 => 320u64, _ => 400u64,
     }
 }
 pub fn t_range(k: u64) -> f32 {
     match k {
         0u64 => 7.5, 1u64 => 7.0, 2u64 => 4.8, 3u64 => 7.5, 4u64 => 11.5, 5u64 => 0.95, 6u64 => 4.6,
-        7u64 => 2.3, 8u64 => 16.0, 9u64 => 7.0, 10u64 => 4.5, 11u64 => 12.0, 12u64 => 7.0, _ => 40.0,
+        7u64 => 2.3, 8u64 => 16.0, 9u64 => 4.5, 10u64 => 12.0, 11u64 => 7.0, _ => 40.0,
     }
 }
 pub fn t_name(k: u64) -> str {
     match k {
         0u64 => "Arbalète", 1u64 => "Bombarde", 2u64 => "Salière", 3u64 => "Cloche", 4u64 => "Phare", 5u64 => "Herse", 6u64 => "Feu grégeois",
-        7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Écluse", 10u64 => "Reliquaire", 11u64 => "Baliste", 12u64 => "Orgue", _ => "Glas",
+        7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Reliquaire", 10u64 => "Baliste", 11u64 => "Orgue", _ => "Glas",
     }
 }
 pub fn t_reach(t: Tower) -> f32 {
@@ -244,7 +243,7 @@ pub fn t_reach(t: Tower) -> f32 {
 pub fn t_role(k: u64) -> str {
     match k {
         0u64 => "Tir rapide", 1u64 => "Dégâts de zone", 2u64 => "Ralentit", 3u64 => "Appât", 4u64 => "Rayon continu", 5u64 => "Piège", 6u64 => "Feu de zone",
-        7u64 => "Piège", 8u64 => "Siège", 9u64 => "Vague", 10u64 => "Renfort", 11u64 => "Perforant", 12u64 => "Salve", _ => "Fige la baie",
+        7u64 => "Piège", 8u64 => "Siège", 9u64 => "Renfort", 10u64 => "Perforant", 11u64 => "Salve", _ => "Fige la baie",
     }
 }
 pub fn t_stats(k: u64) -> str {
@@ -258,23 +257,22 @@ pub fn t_stats(k: u64) -> str {
         6u64 => "16 par seconde, puis brûlure 18/s · portée 4,6",
         7u64 => "Fige 3 s · se retend en 14 s · rayon 2,3",
         8u64 => "220 en zone · un tir toutes les 4,5 s · portée 16",
-        9u64 => "380 aux noyés en bas · repos 45 s · rayon 7",
-        10u64 => "+25 % de dégâts à moins de 4,5 cases",
-        11u64 => "140 à toute la file · un tir toutes les 2,2 s · portée 12",
-        12u64 => "12 par tir · 7,7 tirs/s · portée 7",
+        9u64 => "+25 % de dégâts à moins de 4,5 cases",
+        10u64 => "140 à toute la file · un tir toutes les 2,2 s · portée 12",
+        11u64 => "12 par tir · 7,7 tirs/s · portée 7",
         _ => "Fige 4 s tous les noyés · repos 60 s",
     }
 }
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
-pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET || k == T_ECLUSE }
+pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
 pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
-pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_ECLUSE || k == T_GLAS }
+pub fn t_active(k: u64) -> bool { k == T_CLOCHE || k == T_GLAS }
 pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 1u64 } else { k - 2u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
 pub fn max_lvl(g: Game) -> u64 { if g.bench { 13u64 } else { 2u64 + level(g) } }
 pub fn unlocked(g: Game, k: u64) -> bool { g.bench || level(g) >= t_unlock(k) }
-pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, 9u64 => 45.0, _ => 60.0 } }
+pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, _ => 60.0 } }
 pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) + t_cost(t.kind) * 7u64 / 10u64 * (t.lvl * (t.lvl - 1u64) / 2u64) }
 pub fn t_help(k: u64) -> str {
     match k {
@@ -287,10 +285,9 @@ pub fn t_help(k: u64) -> str {
         6u64 => "Feu grégeois — flammes à courte portée. Les noyés touchés continuent de brûler.",
         7u64 => "Filet — piège posé sur leur chemin. Il se referme sur un groupe et l'immobilise, puis se retend.",
         8u64 => "Trébuchet — rocher à très longue portée et large impact. Aveugle de près, lent à recharger.",
-        9u64 => "Écluse — se pose sur le sable. Ouvrez-la (clic ou S) : la vague noie les noyés proches restés en bas.",
-        10u64 => "Reliquaire — renforce les dégâts de toutes les tours voisines.",
-        11u64 => "Baliste — carreau géant qui traverse toute une file de noyés.",
-        12u64 => "Orgue — salve continue de petits canons, cadence très rapide.",
+        9u64 => "Reliquaire — renforce les dégâts de toutes les tours voisines.",
+        10u64 => "Baliste — carreau géant qui traverse toute une file de noyés.",
+        11u64 => "Orgue — salve continue de petits canons, cadence très rapide.",
         _ => "Glas — sonnez-le (clic ou S) : tous les noyés de la baie restent figés quelques secondes.",
     }
 }
@@ -924,7 +921,7 @@ pub fn why_not(g: Game, kind: u64, c: u64) -> str {
     if b == 1u8 { return "Case occupée par un bâtiment, un arbre ou un rocher" }
     if b == 3u8 { return "Trop près d'un bâtiment ou d'une épave" }
     if g.tide - g.hc[c] > 0.02 { return "Case sous l'eau" }
-    "Trop bas : la pleine mer couvre cette case. Cloche, herse, filet et écluse tiennent sur l'estran"
+    "Trop bas : la pleine mer couvre cette case. Cloche, herse et filet tiennent sur l'estran"
 }
 
 pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
@@ -1001,26 +998,6 @@ pub fn ring_bell(mut g: Game, i: u64) {
     }
     if t.cd > 0.0 {
         say(mut g, "${t_name(t.kind)} : encore ${t.cd.to_u64() + 1u64} s de repos")
-        return
-    }
-    if t.kind == T_ECLUSE {
-        let ex = t.cx.to_f32() + 0.5
-        let ey = t.cy.to_f32() + 0.5
-        let er = t_reach(t)
-        g.towers[i].cd = t_act_cd(T_ECLUSE)
-        g.towers[i].anim = 1.6
-        g.rings.push(Ring { x: ex, y: ey, t: 0.0, max: 1.2, rad: er })
-        g.rings.push(Ring { x: ex, y: ey, t: -0.25, max: 1.2, rad: er })
-        g.shake = 0.3
-        for j in 0..g.zombies.len() {
-            let z = g.zombies[j]
-            if std.f32.hypot(z.x - ex, z.y - ey) < er && h_at(g, z.x, z.y) < HIGH {
-                burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 0.4, 8u64, 0.75, 0.9, 0.97, 0.35)
-                hurt(mut g, j, 380.0 * t_mult(t) * (if z.kind == 3u64 { 0.3 } else { 1.0 }))
-            }
-        }
-        say(mut g, "L'écluse s'ouvre !")
-        sfx(mut g, 18u64)
         return
     }
     if t.kind == T_GLAS {

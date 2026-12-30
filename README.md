@@ -41,7 +41,7 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | clic droit, Échap | annuler |
 | clic droit glissé | déplacer la vue |
 | M | lancer la marée basse |
-| U, X, S | améliorer, vendre, ouvrir l'écluse ou sonner le glas |
+| U, X, S | améliorer, vendre, sonner le glas |
 | F | vitesse ×1, ×2, ×3 |
 | N | décor suivant (phase de construction) |
 | Q, E | tourner la vue au clavier |
@@ -103,13 +103,12 @@ Un niveau toutes les 10 marées. Chaque niveau débloque une nouveauté et ajout
 | 4 | Feu grégeois | flammes courtes, brûlure qui dure |
 | 5 | Filet | piège : immobilise un groupe, puis se retend |
 | 6 | Trébuchet | rocher à très longue portée, large impact |
-| 7 | Écluse | à ouvrir (S) : la vague frappe les noyés restés en bas |
-| 8 | Reliquaire | renforce les tours voisines |
-| 9 | Baliste | carreau qui traverse une file |
-| 10 | Orgue | salve très rapide |
-| 11 | Glas | à sonner (S) : fige tous les noyés |
+| 7 | Reliquaire | renforce les tours voisines |
+| 8 | Baliste | carreau qui traverse une file |
+| 9 | Orgue | salve très rapide |
+| 10 | Glas | à sonner (S) : fige tous les noyés |
 
-Herse, filet, écluse et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
+Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
 
 ## Décors
 

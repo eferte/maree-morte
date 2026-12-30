@@ -249,7 +249,7 @@ test "nouvelles armes" {
                 let _ = dbg("reliquaire avec ${with.to_u64()} sans ${without.to_u64()}")
                 assert without > 10.0
                 assert with > without * 1.2
-            } else if kind == T_ECLUSE || kind == T_GLAS {
+            } else if kind == T_GLAS {
                 ring_bell(mut g, 0u64)
                 let _ = dbg("${t_name(kind)} hp ${g.zombies[0u64].hp.to_u64()} fige ${g.zombies[0u64].root.to_u64()}")
                 if kind == T_GLAS { assert g.zombies[0u64].root > 3.0 } else { assert g.zombies[0u64].hp < 100000.0 }
