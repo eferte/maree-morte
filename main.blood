@@ -201,8 +201,15 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         v.text("s", t_stats(k), gold)
                         v.text("c", "Clic sur une case verte : poser. Clic droit : annuler.", small)
                     } else {
-                        v.text("n", "Aucune sélection", gold)
-                        v.text("h", "Choisissez une arme dans la liste pour la poser. Cliquez une tour déjà posée pour l'améliorer ou la vendre.", small)
+                        let hv = if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
+                        if hv >= 0i64 {
+                            let ht = g.towers[hv.to_u64()]
+                            v.text("n", "${t_name(ht.kind)} — palier ${ht.lvl} sur ${max_lvl(g)}", gold)
+                            v.text("h", if ht.lvl < max_lvl(g) { "Cliquez-la, puis Améliorer (U) : ${t_up_cost(ht)} écus. Paliers 4 et 8 : nouvel aspect." } else { "Palier maximum pour ce niveau. Cliquez-la pour la vendre." }, small)
+                        } else {
+                            v.text("n", "Aucune sélection", gold)
+                            v.text("h", "Choisissez une arme dans la liste pour la poser. Cliquez une tour déjà posée pour l'améliorer ou la vendre.", small)
+                        }
                     }
                 }
             }

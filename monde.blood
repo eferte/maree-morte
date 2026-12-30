@@ -950,6 +950,7 @@ pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
     g.coins = g.coins - price(g, kind)
     g.towers.push(Tower { kind, cx: c % N, cy: c / N })
     sfx(mut g, 5u64)
+    if g.towers.len() == 1u64 { say(mut g, "Cliquez une arme posée pour l'améliorer (U). Une flèche dorée signale celles que vous pouvez payer") }
     if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
     burst(mut g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5, g.hc[c] + 0.3, 10u64, 0.55, 0.5, 0.4, 0.35)
     if g.coins < price(g, kind) { g.pick = -1i64 }
@@ -985,6 +986,8 @@ pub fn upgrade(mut g: Game, i: u64) {
     g.coins = g.coins - cost
     g.towers[i].lvl = t.lvl + 1u64
     sfx(mut g, 7u64)
+    g.rings.push(Ring { x: t.cx.to_f32() + 0.5, y: t.cy.to_f32() + 0.5, t: 0.0, max: 0.7, rad: 2.2 })
+    if tier_of(t.lvl + 1u64) > tier_of(t.lvl) { say(mut g, "${t_name(t.kind)} : nouvel aspect au palier ${t.lvl + 1u64}") }
     burst(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 2.5, 14u64, 0.9, 0.75, 0.3, 0.3)
 }
 
