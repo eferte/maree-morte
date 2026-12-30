@@ -17,7 +17,7 @@ pub fn set_yaw(mut g: Game) {
 }
 
 pub fn set_pitch(mut g: Game) {
-    g.pitch = std.f32.clamp(g.pitch, 0.3, 1.0821)
+    g.pitch = std.f32.clamp(g.pitch, 0.3, 1.0472)
     let q = std.f32.round(g.pitch / 0.035) * 0.035
     let (sn, cs) = std.f32.sin_cos(q)
     let ky = sn * 0.7071
@@ -213,6 +213,21 @@ fn flag(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, bx: f32, by: f32, bz: f
 
 fn nof(g: Game, sy: f32, z: f32) -> f32 { (((sy - g.camy) / g.zoom + z * g.kz) / g.ky - 56.0) * g.kz + 2.0 * z * g.ky }
 
+fn ground_n(g: Game, sx: f32, sy: f32) -> f32 {
+    let z = g.dz
+    for it in 0..6u64 {
+        let a = (sx - g.camx) / (KX * g.zoom)
+        let b = (sy - g.camy + z * g.kz * g.zoom) / (g.ky * g.zoom)
+        let du = (a + b) * 0.5 - 28.0
+        let dv = (b - a) * 0.5 - 28.0
+        let u = 28.0 + du * g.phc + dv * g.phs
+        let v = 28.0 - du * g.phs + dv * g.phc
+        let (wx, wy) = match g.rot { 0u64 => (u, v), 1u64 => (56.0 - v, u), 2u64 => (56.0 - u, 56.0 - v), _ => (v, 56.0 - u) }
+        z = z * 0.4 + 0.6 * fine_h(g, wx, wy)
+    }
+    nof(g, sy, z)
+}
+
 fn draw_obj(mut g: Game, typ: u64, i: u64, tr: f32, tg: f32, tb: f32) {
     let s0 = g.out.len()
     g.emd = false
@@ -228,10 +243,10 @@ fn draw_obj(mut g: Game, typ: u64, i: u64, tr: f32, tg: f32, tb: f32) {
     for j in s0..g.em0 {
         let t = g.out[j]
         if !ui.engine.tri_has_depth(t) {
-            let ya = std.simd.f32x2.to_array(t.a)[1u64]
-            let yb = std.simd.f32x2.to_array(t.b)[1u64]
-            let yc = std.simd.f32x2.to_array(t.c)[1u64]
-            g.out[j] = ui.engine.tri_depth(t, nof(g, ya, g.dz) + 0.8, nof(g, yb, g.dz) + 0.8, nof(g, yc, g.dz) + 0.8)
+            let pa = std.simd.f32x2.to_array(t.a)
+            let pb = std.simd.f32x2.to_array(t.b)
+            let pc = std.simd.f32x2.to_array(t.c)
+            g.out[j] = ui.engine.tri_depth(t, ground_n(g, pa[0u64], pa[1u64]) + 0.25, ground_n(g, pb[0u64], pb[1u64]) + 0.25, ground_n(g, pc[0u64], pc[1u64]) + 0.25)
         }
     }
     for j in e1..g.out.len() { g.fx.push(g.out[j]) }
@@ -505,6 +520,18 @@ fn phare_fx(mut g: Game, i: u64) {
     }
 }
 
+fn fine_h(g: Game, x: f32, y: f32) -> f32 {
+    let lim = (FV - 1u64).to_f32() - 0.001
+    let fx = std.f32.clamp(x * FSF, 0.0, lim)
+    let fy = std.f32.clamp(y * FSF, 0.0, lim)
+    let ix = fx.to_u64()
+    let iy = fy.to_u64()
+    let tx = fx - ix.to_f32()
+    let ty = fy - iy.to_f32()
+    let i = iy * FV + ix
+    (g.fh[i] + (g.fh[i + 1u64] - g.fh[i]) * tx) * (1.0 - ty) + (g.fh[i + FV] + (g.fh[i + FV + 1u64] - g.fh[i + FV]) * tx) * ty
+}
+
 fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32) {
     let t = tree_tile(sp)
     let col = (((dir % DIRS) + 2u64) / 4u64 % 16u64).to_f32()
@@ -518,8 +545,8 @@ fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, 
     let v0 = (sp.to_f32() + t[5]) / TREE_ROWS
     let v1 = (sp.to_f32() + t[5] + t[7]) / TREE_ROWS
     let ks = k / g.zoom
-    let nb = nof(g, sy, g.dz) + 0.8 + 0.5 * t[0] * g.kz * ks
-    let nt = nb + t[1] * t[3] * 2.0 * g.ky * sq / g.kz * ks
+    let nb = nof(g, sy, g.dz) + 0.4
+    let nt = nb + t[1] * t[3] * 2.0 * g.ky * sq / g.kz * ks + 0.45 * t[0] * g.kz * ks
     let vm = v0 + (v1 - v0) * t[3]
     let w = (std.f32.sqrt(std.f32.clamp(tr, 0.0, 1.0)) * 255.0).to_u32() + (std.f32.sqrt(std.f32.clamp(tg, 0.0, 1.0)) * 255.0).to_u32() * 256u32 + (std.f32.sqrt(std.f32.clamp(tb, 0.0, 1.0)) * 255.0).to_u32() * 65536u32 + 15u32 * 16777216u32
     if !g.emd {
@@ -528,7 +555,7 @@ fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, 
     }
     g.out.push(ui.engine.tri_mat(x0, y0, x1, y0, x1, sy, u0, v0, u1, v0, u1, vm, w, nt, nt, nb))
     g.out.push(ui.engine.tri_mat(x0, y0, x1, sy, x0, sy, u0, v0, u1, vm, u0, vm, w, nt, nb, nb))
-    let nf = nb + t[1] * (1.0 - t[3]) * sq * ks * g.kz / g.ky + 0.2
+    let nf = nb + 0.2
     g.out.push(ui.engine.tri_mat(x0, sy, x1, sy, x1, y1, u0, vm, u1, vm, u1, v1, w, nb, nb, nf))
     g.out.push(ui.engine.tri_mat(x0, sy, x1, y1, x0, y1, u0, vm, u1, v1, u0, v1, w, nb, nf, nf))
     g.em1 = g.out.len()
@@ -553,7 +580,10 @@ fn draw_decor(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
     let w = if withers(g.scene, d.kind) { g.wither } else { 0.0 }
     let dm = dmesh(g, d.kind)
     if g.soltex && g.treeok && dm >= M_ABBAYE + 2u64 && dm <= M_ABBAYE + 4u64 {
-        tree_card(mut g, dm - M_ABBAYE - 2u64, view_dir(g, d.dir), sx, sy, g.zoom * d.sc * 0.8, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w))
+        let fh = fine_h(g, d.x, d.y) - 0.05
+        let (fsx, fsy) = scr(g, d.x, d.y, fh)
+        g.dz = fh
+        tree_card(mut g, dm - M_ABBAYE - 2u64, view_dir(g, d.dir), fsx, fsy, g.zoom * d.sc * 0.8, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w))
         return
     }
     emit(mut g, dm, 0u64, view_dir(g, d.dir) + sway, sx, sy, g.zoom * d.sc, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w), 1.0)
