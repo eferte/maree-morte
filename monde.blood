@@ -303,9 +303,7 @@ pub fn wave_slack(w: u64) -> f32 { std.f32.min(22.0 + w.to_f32() * 1.4, 40.0) }
 pub fn wave_coef(w: u64) -> u64 { std.num.min(45u64 + w * 8u64, 120u64) }
 pub fn wave_eff(w: u64) -> f32 {
     let x = w.to_f32()
-    let m = (w % SCENE_LEN).to_f32()
-    let relief = if w >= SCENE_LEN && m < 12.0 { 13.0 * (1.0 - m / 12.0) } else { 0.0 }
-    if x <= 18.0 { x } else if x <= 23.0 { 18.0 + (x - 18.0) * 0.2 } else { x - 4.0 - relief }
+    if x <= 18.0 { x } else if x <= 23.0 { 18.0 + (x - 18.0) * 0.2 } else { x - 4.0 }
 }
 pub fn wave_count(w0: u64, k: u64) -> u64 {
     let w = (wave_eff(w0) + 0.5).to_u64()
@@ -1080,7 +1078,7 @@ pub fn set_scene(mut g: Game, s: u64) {
     g.levelup = 9.0
     g.newscene = true
     g.lvl_title = scene_name(s)
-    g.lvl_note = "Nouveau décor. Tes tours sont revendues au prix payé. Tu retrouves tous tes points de vie et deux minutes pour rebâtir. Les noyés reviennent moins forts."
+    g.lvl_note = "Nouveau décor. Tes tours sont revendues au prix payé. Tu retrouves tous tes points de vie et deux minutes pour rebâtir."
 }
 
 pub fn save_bytes(n: u64) -> Vec<u8> {
