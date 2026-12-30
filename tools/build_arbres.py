@@ -58,3 +58,5 @@ with open("arbres.blood", "w", encoding="utf-8", newline="\n") as o:
         o.write("        %s => [%s],\n" % ("%du64" % i if i < len(rows) - 1 else "_", ", ".join("%.4f" % v for v in r)))
     o.write("    }\n}\n")
 print(rows)
+import runpy
+runpy.run_path("tools/build_vignettes.py")

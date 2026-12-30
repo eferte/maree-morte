@@ -8,3 +8,4 @@
 *.obj
 /zombies
 build/
+progression.dat

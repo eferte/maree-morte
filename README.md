@@ -44,7 +44,6 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | X, S | vendre, sonner le glas : sur la tour survolée, sinon sur la tour sélectionnée |
 | Clic sur une tour | la sélectionne |
 | F | vitesse ×1, ×2, ×3 |
-| N | décor suivant (phase de construction) |
 | Q, E | tourner la vue au clavier |
 | molette, flèches | zoom, déplacement |
 
@@ -60,6 +59,7 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | `tools/build_assets.py` | script Blender qui produit `assets/` |
 | `tools/arbres_rendu.py` | script Blender : rend chêne, pin et saule (extension Modular Tree) sous 16 angles |
 | `tools/build_arbres.py` | assemble ces rendus dans `assets/arbres.png` et écrit `arbres.blood` |
+| `tools/build_vignettes.py` | range les vignettes de terrain (`captures/vignettes/terrainN.jpg`) sous les arbres dans `assets/arbres.png` |
 | `arbres.blood` | cases de l'atlas des arbres, fichier généré |
 | `tools/capture.ps1` | capture de la fenêtre du jeu |
 
@@ -114,7 +114,7 @@ Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour le
 
 ## Décors
 
-Le décor change toutes les 25 marées : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, puis retour à l'île. Au changement, les tours sont revendues au prix payé et les armes débloquées restent. Touche N en phase de construction : passer au décor suivant, pour l'aperçu.
+Six terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 25 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Avec un seul terrain ouvert, la partie démarre directement. La progression est gardée dans `progression.dat`, un fichier encodé.
 
 Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`monde.blood`).
 

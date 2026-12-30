@@ -186,6 +186,15 @@ fn run_tower(mut g: Game, secs: f32) {
     }
 }
 
+test "progression" {
+    for n in 2..(SCENES + 1u64) { assert save_read(save_bytes(n)) == n }
+    assert save_read([]) == 1u64
+    assert save_read([51u8]) == 1u64
+    let b = save_bytes(3u64)
+    b[2u64] = b[2u64] + 1u8
+    assert save_read(b) == 1u64
+}
+
 test "niveaux" {
     provide { std.sys.Host } {
         let g = fresh()

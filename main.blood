@@ -114,6 +114,13 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let trk = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 32u8, 42u8, 1.0)), radius: 5.0 })
     let trk_th = v.style(ui.Style { bg: .Some(ui.Color.srgb(120u8, 146u8, 164u8, 1.0)), hover_bg: .Some(ui.Color.srgb(160u8, 186u8, 204u8, 1.0)), radius: 5.0 })
     let ended = g.phase == 5u64 || g.phase == 6u64
+    let veil = v.style(ui.Style { bg: .Some(ui.Color.srgb(4u8, 9u8, 14u8, 0.72)) })
+    let sheet = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 20u8, 28u8, 0.96)), pad: ui.Insets.xy(30.0, 24.0), radius: 14.0, border_w: 1.0, border: .Some(ui.Color.srgb(60u8, 78u8, 90u8, 1.0)) })
+    let scard = v.style(ui.Style { bg: .Some(ui.Color.srgb(24u8, 36u8, 47u8, 1.0)), hover_bg: .Some(ui.Color.srgb(46u8, 68u8, 86u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(60u8, 88u8, 108u8, 1.0)), radius: 12.0, border_w: 1.0, border: .Some(ui.Color.srgb(70u8, 94u8, 110u8, 1.0)) })
+    let scard_on = v.style(ui.Style { bg: .Some(ui.Color.srgb(58u8, 46u8, 24u8, 1.0)), hover_bg: .Some(ui.Color.srgb(80u8, 62u8, 30u8, 1.0)), radius: 12.0, border_w: 2.0, border: .Some(ui.Color.srgb(255u8, 200u8, 80u8, 1.0)) })
+    let sea = v.style(ui.Style { bg: .Some(ui.Color.srgb(10u8, 51u8, 87u8, 1.0)), radius: 8.0 })
+    let sea_off = v.style(ui.Style { bg: .Some(ui.Color.srgb(11u8, 17u8, 23u8, 1.0)), radius: 8.0 })
+    let lockq = v.style(ui.Style { color: .Some(ui.Color.srgb(70u8, 86u8, 98u8, 1.0)), font: ui.Font { size_pt: 44.0 } })
     v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
         v.tris(g.out.view_of())
         v.row("lay", ui.Box { h: .Fill }) { mut v =>
@@ -232,7 +239,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                             v.text("h", "Bougez la souris pour réveiller la baie. Molette : zoom · glisser : tourner et incliner la vue · clic droit glissé : déplacer", txt)
                         }
                     }
-                    if ended {
+                    if ended && !g.menu {
                         v.col("end", ui.Box { w: .Hug, gap: 10.0, style: panel }) { mut v =>
                             v.text("t", "Les noyés ont pris l'abbaye.", big)
                             v.text("w", "Marées repoussées : ${g.wave} · niveau ${level(g)}", gold)
@@ -258,6 +265,36 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         }
                     }
                     v.text("fps", "${g.fps.to_u64()} i/s", small)
+                }
+            }
+        }
+        if g.menu {
+            v.col("veil", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
+                v.col("menu", ui.Box { w: .Hug, gap: 18.0, align: .Center, style: sheet }) { mut v =>
+                    v.text("t", "Choisis ton terrain", big)
+                    v.text("st", "Un nouveau terrain s'ouvre chaque fois que tu repousses 25 marées dans une partie.", small)
+                    for r in 0..2u64 {
+                        v.row("r${r}", ui.Box { w: .Hug, gap: 16.0 }) { mut v =>
+                            for q in 0..3u64 {
+                                let s = r * 3u64 + q
+                                let open = s < g.opened
+                                v.col("c${s}", ui.Box { w: .Fixed(SCW + 20.0), gap: 8.0, align: .Center, pad: ui.Insets.all(10.0), style: if !open { card_off } else if s == g.scene { scard_on } else { scard } }) { mut v =>
+                                    if open { v.on_click(Msg.SceneTo { s }) }
+                                    v.stack("th", ui.Box { w: .Fixed(SCW), h: .Fixed(SCH), style: if open { sea } else { sea_off } }) { mut v =>
+                                        if open && g.treeok && s < g.sthumbs.len() { v.tris(g.sthumbs[s].view_of()) }
+                                        if !open {
+                                            v.col("lk", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 4.0 }) { mut v =>
+                                                v.text("q", "?", lockq)
+                                                v.text("l", "Marée ${s * SCENE_LEN}", small_off)
+                                            }
+                                        }
+                                    }
+                                    v.text("n", if open { scene_name(s) } else { "Terrain verrouillé" }, if open { name } else { name_off })
+                                    v.text("g", if open { "À défendre : ${goal_name(s)}" } else { "Repousse ${s * SCENE_LEN} marées" }, if open { small } else { small_off })
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -331,7 +368,7 @@ fn target(g: Game) -> i64 {
     if hv >= 0i64 { hv } else { g.sel }
 }
 
-fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
+fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.sys.Fs } {
     match move msg {
         Msg.Start => {
             if !g.started {
@@ -351,7 +388,11 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             }
             let pace = if g.speed >= 3.0 { 3.2 } else if g.speed >= 2.0 { 2.4 } else { 1.5 }
             let n = 4u64
-            for i in 0..n { update(mut g, step * pace / 4.0) }
+            if !g.menu { for i in 0..n { update(mut g, step * pace / 4.0) } }
+            if g.save {
+                g.save = false
+                let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.opened))?; true } catch { _ => false }
+            }
             pick_cell(mut g)
             let sz = Sol.size()
             if sz > 0u32 { resize(mut g, (sz / 65536u32).to_f32(), (sz % 65536u32).to_f32()) }
@@ -400,7 +441,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             g.w = w
             g.h = h
             pick_cell(mut g)
-            if g.hov && g.phase < 5u64 {
+            if g.hov && g.phase < 5u64 && !g.menu {
                 let c = g.hy * N + g.hx
                 let ti = tower_at(g, g.hx, g.hy)
                 if ti >= 0i64 {
@@ -487,9 +528,9 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             }
             g.sel = -1i64
         }
-        Msg.Launch => launch(mut g),
-        Msg.Scene => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + 1u64) % SCENES) } }
-        Msg.SceneTo { s } => { if g.phase == PH_BUILD { set_scene(mut g, s) } else { say(mut g, "Le décor se change entre deux marées") } }
+        Msg.Launch => { if !g.menu { launch(mut g) } }
+        Msg.Scene => { if g.bench && g.phase == PH_BUILD { set_scene(mut g, (g.scene + 1u64) % SCENES) } }
+        Msg.SceneTo { s } => { if g.menu { start_on(mut g, s) } else if !g.bench { } else if g.phase == PH_BUILD { set_scene(mut g, s) } else { say(mut g, "Le décor se change entre deux marées") } }
         Msg.ScenePrev => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + SCENES - 1u64) % SCENES) } }
         Msg.Speed => { g.speed = if g.speed >= 3.0 { 1.0 } else { g.speed + 1.0 } }
         Msg.Rot { d } => {
@@ -508,7 +549,10 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             let i = target(g)
             if i >= 0i64 { ring_bell(mut g, i.to_u64()) }
         }
-        Msg.Restart => restart(mut g),
+        Msg.Restart => {
+            restart(mut g)
+            g.menu = g.opened > 1u64 && !g.bench
+        }
     }
 }
 
@@ -538,9 +582,14 @@ pub fn start(bench: bool) -> u8 needs { std.sys.Fs, ui.WindowHost, Mci, Sol } {
         }
         g.maps.push(read_at(root, "carte.bin"))
         for s in 1..SCENES { g.maps.push(read_at(root, "carte${s}.bin")) }
+        for s in 0..SCENES { g.sthumbs.push(scene_thumb(s)) }
         for sc in 0..SCENES { g.solok.push(read_at(root, "sol${sc}.jpg").len() > 0u64) }
         g.soltex = g.solok[0u64]
         g.treeok = read_at(root, "arbres.png").len() > 0u64
+        let sv: Vec<u8> = try { std.sys.Fs.read("${root}progression.dat")? } catch { _ => [] }
+        g.opened = save_read(sv)
+        if bench { g.opened = SCENES }
+        g.menu = g.opened > 1u64 && !bench
         let mb = g.maps[0u64].clone()
         g.loaded = load_map(mut g, mb)
     }

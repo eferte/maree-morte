@@ -2,7 +2,9 @@
 namespace zombies
 
 pub const TREE_COLS: f32 = 16.0
-pub const TREE_ROWS: f32 = 3.0
+pub const VIG_U: f32 = 0.145313
+pub const VIG_V0: f32 = 0.666667
+pub const TREE_ROWS: f32 = 4.5
 
 pub fn tree_tile(sp: u64) -> [f32; 8] {
     match sp {

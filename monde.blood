@@ -130,6 +130,9 @@ pub struct Game {
     core: Vec<f32> = []
     treeok: bool = false
     bench: bool = false
+    opened: u64 = 1u64
+    menu: bool = false
+    save: bool = false
     cox: f32 = 16.0
     coy: f32 = 16.0
     queue: Vec<u64> = []
@@ -170,6 +173,7 @@ pub struct Game {
     lost_snd: bool = false
     ltop: u64 = 0u64
     thumbs: Vec<Vec<ui.engine.TriInst>> = []
+    sthumbs: Vec<Vec<ui.engine.TriInst>> = []
     lvl_note: str = ""
     lvl_title: str = ""
     drag: bool = false
@@ -1079,8 +1083,27 @@ pub fn set_scene(mut g: Game, s: u64) {
     g.lvl_note = "Nouveau décor. Tes tours sont revendues au prix payé. Tu retrouves tous tes points de vie et deux minutes pour rebâtir. Les noyés reviennent moins forts."
 }
 
+pub fn save_bytes(n: u64) -> Vec<u8> {
+    let a = (n * 73u64 + 41u64) % 251u64
+    let b = (n * n * 29u64 + 17u64) % 241u64
+    [77u8, 77u8, a.to_u8(), b.to_u8(), (a ^ 167u64).to_u8(), ((a + b + 99u64) % 256u64).to_u8()]
+}
+
+pub fn save_read(b: Vec<u8>) -> u64 {
+    for n in 2..(SCENES + 1u64) {
+        if b == save_bytes(n) { return n }
+    }
+    1u64
+}
+
+pub fn start_on(mut g: Game, s: u64) {
+    if s >= g.opened { return }
+    set_scene(mut g, s)
+    restart(mut g)
+    g.menu = false
+}
+
 pub fn restart(mut g: Game) {
-    if g.scene != 0u64 { set_scene(mut g, 0u64) }
     g.newscene = false
     g.levelup = 0.0
     for i in 0..g.towers.len() {
@@ -1582,7 +1605,13 @@ pub fn update(mut g: Game, dt: f32) {
                 sfx(mut g, 11u64)
                 g.lvl_note = if nk < KINDS { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort." }
             }
-            if g.wave % SCENE_LEN == 0u64 { set_scene(mut g, g.wave / SCENE_LEN % SCENES) }
+            if g.wave % SCENE_LEN == 0u64 && g.opened < SCENES {
+                g.opened = g.opened + 1u64
+                g.save = true
+                g.levelup = 9.0
+                g.lvl_title = "Nouveau terrain : ${scene_name(g.opened - 1u64)}"
+                g.lvl_note = "Il t'attend au début de ta prochaine partie."
+            }
             say(mut g, "Marée repoussée ! +${bonus} écus")
             sfx(mut g, 13u64)
             preview(mut g)
