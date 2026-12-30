@@ -207,10 +207,10 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         if hv >= 0i64 {
                             let ht = g.towers[hv.to_u64()]
                             v.text("n", "${t_name(ht.kind)} — palier ${ht.lvl} sur ${max_lvl(g)}", gold)
-                            v.text("h", if ht.lvl < max_lvl(g) { "Cliquez-la, puis Améliorer (U) : ${t_up_cost(ht)} écus. Paliers 4 et 8 : nouvel aspect." } else { "Palier maximum pour ce niveau. Cliquez-la pour la vendre." }, small)
+                            v.text("h", if ht.lvl < max_lvl(g) { "Touche U ou deux clics pour l'améliorer : ${t_up_cost(ht)} écus. X la vend. Paliers 4 et 8 : nouvel aspect." } else { "Palier maximum pour ce niveau. X la vend." }, small)
                         } else {
                             v.text("n", "Aucune sélection", gold)
-                            v.text("h", "Choisissez une arme dans la liste pour la poser. Cliquez une tour déjà posée pour l'améliorer ou la vendre.", small)
+                            v.text("h", "Choisissez une arme dans la liste pour la poser. Survolez une tour posée : U l'améliore, X la vend.", small)
                         }
                     }
                 }
@@ -339,6 +339,11 @@ fn resize(mut g: Game, w: f32, h: f32) {
     g.h = h
 }
 
+fn target(g: Game) -> i64 {
+    let hv = if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
+    if hv >= 0i64 { hv } else { g.sel }
+}
+
 fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
     match move msg {
         Msg.Start => {
@@ -411,14 +416,15 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             if g.hov && g.phase < 5u64 {
                 let c = g.hy * N + g.hx
                 let ti = tower_at(g, g.hx, g.hy)
-                if g.pick >= 0i64 {
-                    let _ = try_build(mut g, g.pick.to_u64(), c)
-                } else if ti >= 0i64 {
-                    if g.sel == ti && g.towers[ti.to_u64()].kind == 3u64 {
-                        ring_bell(mut g, ti.to_u64())
+                if ti >= 0i64 {
+                    g.pick = -1i64
+                    if g.sel == ti {
+                        upgrade(mut g, ti.to_u64())
                     } else {
                         g.sel = ti
                     }
+                } else if g.pick >= 0i64 {
+                    let _ = try_build(mut g, g.pick.to_u64(), c)
                 } else {
                     g.sel = -1i64
                 }
@@ -511,9 +517,18 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol } {
             g.panx = g.panx + dx
             g.pany = g.pany + dy
         }
-        Msg.Sell => { if g.sel >= 0i64 { sell(mut g, g.sel.to_u64()) } }
-        Msg.Upgrade => { if g.sel >= 0i64 { upgrade(mut g, g.sel.to_u64()) } }
-        Msg.Ring => { if g.sel >= 0i64 { ring_bell(mut g, g.sel.to_u64()) } }
+        Msg.Sell => {
+            let i = target(g)
+            if i >= 0i64 { sell(mut g, i.to_u64()) }
+        }
+        Msg.Upgrade => {
+            let i = target(g)
+            if i >= 0i64 { upgrade(mut g, i.to_u64()) }
+        }
+        Msg.Ring => {
+            let i = target(g)
+            if i >= 0i64 { ring_bell(mut g, i.to_u64()) }
+        }
         Msg.Restart => restart(mut g),
     }
 }

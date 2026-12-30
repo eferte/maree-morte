@@ -963,7 +963,7 @@ pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
     g.coins = g.coins - price(g, kind)
     g.towers.push(Tower { kind, cx: c % N, cy: c / N })
     sfx(mut g, 5u64)
-    if g.towers.len() == 1u64 { say(mut g, "Cliquez une arme posée pour l'améliorer (U). Au survol, une flèche dorée signale que vous pouvez payer") }
+    if g.towers.len() == 1u64 { say(mut g, "Survolez une arme posée et appuyez sur U pour l'améliorer, ou cliquez-la deux fois") }
     if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
     burst(mut g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5, g.hc[c] + 0.3, 10u64, 0.55, 0.5, 0.4, 0.35)
     if g.coins < price(g, kind) { g.pick = -1i64 }

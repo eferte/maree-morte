@@ -41,7 +41,8 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | clic droit, Échap | annuler |
 | clic droit glissé | déplacer la vue |
 | M | lancer la marée basse |
-| U, X, S | améliorer, vendre, sonner le glas |
+| U, X, S | améliorer, vendre, sonner le glas : sur la tour survolée, sinon sur la tour sélectionnée |
+| Clic sur une tour | la sélectionne ; un second clic l'améliore |
 | F | vitesse ×1, ×2, ×3 |
 | N | décor suivant (phase de construction) |
 | Q, E | tourner la vue au clavier |
