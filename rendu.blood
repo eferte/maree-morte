@@ -505,18 +505,16 @@ fn phare_fx(mut g: Game, i: u64) {
     }
 }
 
-fn tree_card(mut g: Game, sp0: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32) {
-    let high = g.kz < 0.66
-    let sp = if high { sp0 + 3u64 } else { sp0 }
+fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32) {
     let t = tree_tile(sp)
-    let col = (((dir % DIRS) + 4u64) / 8u64 % 8u64).to_f32()
-    let sq = g.kz / (if high { 0.4713 } else { KZ })
+    let col = (((dir % DIRS) + 2u64) / 4u64 % 16u64).to_f32()
+    let sq = g.kz / KZ
     let x0 = sx - t[0] * t[2] * k
     let x1 = sx + t[0] * (1.0 - t[2]) * k
     let y0 = sy - t[1] * t[3] * k * sq
     let y1 = sy + t[1] * (1.0 - t[3]) * k * sq
-    let u0 = (col + t[4]) / 8.0
-    let u1 = (col + t[4] + t[6]) / 8.0
+    let u0 = (col + t[4]) / TREE_COLS
+    let u1 = (col + t[4] + t[6]) / TREE_COLS
     let v0 = (sp.to_f32() + t[5]) / TREE_ROWS
     let v1 = (sp.to_f32() + t[5] + t[7]) / TREE_ROWS
     let ks = k / g.zoom
@@ -555,7 +553,7 @@ fn draw_decor(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
     let w = if withers(g.scene, d.kind) { g.wither } else { 0.0 }
     let dm = dmesh(g, d.kind)
     if g.soltex && g.treeok && dm >= M_ABBAYE + 2u64 && dm <= M_ABBAYE + 4u64 {
-        tree_card(mut g, dm - M_ABBAYE - 2u64, view_dir(g, d.dir), sx, sy, g.zoom * d.sc, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w))
+        tree_card(mut g, dm - M_ABBAYE - 2u64, view_dir(g, d.dir), sx, sy, g.zoom * d.sc * 0.8, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w))
         return
     }
     emit(mut g, dm, 0u64, view_dir(g, d.dir) + sway, sx, sy, g.zoom * d.sc, tr * (1.0 - 0.05 * w), tg * (1.0 - 0.42 * w), tb * (1.0 - 0.2 * w), 1.0)

@@ -1,4 +1,4 @@
-# arbres_rendu.py - rend les arbres Modular Tree en images detourees, 8 angles et 2 inclinaisons par espece.
+# arbres_rendu.py - rend les arbres Modular Tree en images detourees, 16 angles par espece par espece.
 import bpy, math, sys, time, json, os
 from mathutils import Vector, Matrix
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -6,11 +6,12 @@ OUT = args[0]
 ONLY = args[1:] 
 TILE = 640
 E = math.asin(0.4082 / 0.7071)
-EH = 1.08
+NA = 16
+CUT = {"pin": 1.7, "chene": 1.3, "saule": 0.7}
 LEAF = {"pin": ((0.012, 0.065, 0.035), (0.04, 0.15, 0.06)), "chene": ((0.035, 0.11, 0.015), (0.11, 0.22, 0.03)), "saule": ((0.07, 0.15, 0.03), (0.17, 0.27, 0.06))}
 SPEC = [("chene", "OAK", 3, 5.2), ("pin", "PINE", 21, 6.2), ("saule", "WILLOW", 12, 4.6)]
 
-def mat(name, base, vary, rough, trans=0.0):
+def mat(name, base, vary, rough, cut, keep, trans=0.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -25,6 +26,22 @@ def mat(name, base, vary, rough, trans=0.0):
     nt.links.new(nz.outputs["Fac"], mix.inputs[0])
     nt.links.new(mix.outputs[0], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = rough
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(geo.outputs["Position"], sep.inputs[0])
+    zj = nt.nodes.new("ShaderNodeMath"); zj.operation = "MULTIPLY_ADD"
+    nt.links.new(nz.outputs["Fac"], zj.inputs[0]); zj.inputs[1].default_value = 0.5
+    nt.links.new(sep.outputs["Z"], zj.inputs[2])
+    up = nt.nodes.new("ShaderNodeMath"); up.operation = "GREATER_THAN"
+    nt.links.new(zj.outputs[0], up.inputs[0]); up.inputs[1].default_value = cut + 0.25
+    flat = nt.nodes.new("ShaderNodeVectorMath"); flat.operation = "MULTIPLY"
+    nt.links.new(geo.outputs["Position"], flat.inputs[0]); flat.inputs[1].default_value = (1, 1, 0)
+    ln = nt.nodes.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"
+    nt.links.new(flat.outputs[0], ln.inputs[0])
+    near = nt.nodes.new("ShaderNodeMath"); near.operation = "LESS_THAN"
+    nt.links.new(ln.outputs["Value"], near.inputs[0]); near.inputs[1].default_value = keep
+    al = nt.nodes.new("ShaderNodeMath"); al.operation = "MAXIMUM"
+    nt.links.new(up.outputs[0], al.inputs[0]); nt.links.new(near.outputs[0], al.inputs[1])
+    nt.links.new(al.outputs[0], b.inputs["Alpha"])
     if trans > 0:
         for k in ("Subsurface Weight",):
             if k in b.inputs:
@@ -81,8 +98,8 @@ for name, preset, seed, height in SPEC:
     cam, sun = setup()
     tree = [o for o in bpy.data.objects if o.name.startswith("Tree")][0]
     pine = preset == "PINE"
-    bark = mat("ecorce", (0.07, 0.045, 0.028), (9.0, (0.14, 0.10, 0.065)), 0.9)
-    leaf = mat("feuille", LEAF[name][0], (1.6, LEAF[name][1]), 0.55, 0.25)
+    bark = mat("ecorce", (0.07, 0.045, 0.028), (9.0, (0.14, 0.10, 0.065)), 0.9, CUT[name], 0.4)
+    leaf = mat("feuille", LEAF[name][0], (1.6, LEAF[name][1]), 0.55, CUT[name], 0.0, 0.25)
     tree.data.materials.clear()
     tree.data.materials.append(bark)
     for o in bpy.data.objects:
@@ -98,14 +115,14 @@ for name, preset, seed, height in SPEC:
     tree.scale = (k, k, k)
     tree.location = (0, 0, -zmin * k)
     rad *= k
-    for suf, el in (("", E), ("h", EH)):
+    for suf, el in (("", E),):
         span = max(height * math.cos(el) + 2 * rad * math.sin(el), 2 * rad) * 1.06
         cam.data.ortho_scale = span
         base_v = 0.5 * span - rad * math.sin(el) - 0.03 * span
         cz = base_v / math.cos(el)
         meta[name + suf] = {"span": round(span, 3), "base": round(1.0 - (rad * math.sin(el) + 0.03 * span) / span, 4)}
-        for d in range(8):
-            a = -d * math.pi / 4
+        for d in range(NA):
+            a = -d * 2 * math.pi / NA
             R = Matrix.Rotation(a, 3, "Z")
             cpos = R @ Vector((math.cos(el) / math.sqrt(2), -math.cos(el) / math.sqrt(2), math.sin(el))) * 60 + Vector((0, 0, cz))
             aim(cam, cpos, (0, 0, cz))

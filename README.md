@@ -57,7 +57,7 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | `main.blood` | fenêtre, HUD, entrées |
 | `jeu_tests.blood` | tests des règles, de la rotation et simulation des marées |
 | `tools/build_assets.py` | script Blender qui produit `assets/` |
-| `tools/arbres_rendu.py` | script Blender : rend chêne, pin et saule (extension Modular Tree) sous 8 angles et 2 inclinaisons |
+| `tools/arbres_rendu.py` | script Blender : rend chêne, pin et saule (extension Modular Tree) sous 16 angles |
 | `tools/build_arbres.py` | assemble ces rendus dans `assets/arbres.png` et écrit `arbres.blood` |
 | `arbres.blood` | cases de l'atlas des arbres, fichier généré |
 | `tools/capture.ps1` | capture de la fenêtre du jeu |

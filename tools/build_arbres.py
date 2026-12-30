@@ -5,8 +5,9 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SRC = sys.argv[1]
-T = 384
-NAMES = ["chene", "pin", "saule", "cheneh", "pinh", "sauleh"]
+T = 320
+NA = 16
+NAMES = ["chene", "pin", "saule"]
 meta = {}
 for f in glob.glob(os.path.join(SRC, "meta_*.json")):
     meta.update(json.load(open(f)))
@@ -27,10 +28,10 @@ def bleed(im):
     return Image.fromarray(out, "RGBA")
 
 
-atlas = Image.new("RGBA", (T * 8, T * len(NAMES)), (0, 0, 0, 0))
+atlas = Image.new("RGBA", (T * NA, T * len(NAMES)), (0, 0, 0, 0))
 rows = []
 for j, name in enumerate(NAMES):
-    ims = [Image.open(os.path.join(SRC, "%s_%d.png" % (name, d))).convert("RGBA").transpose(Image.FLIP_LEFT_RIGHT) for d in range(8)]
+    ims = [Image.open(os.path.join(SRC, "%s_%d.png" % (name, d))).convert("RGBA").transpose(Image.FLIP_LEFT_RIGHT) for d in range(NA)]
     R = ims[0].size[0]
     boxes = [Image.eval(i.split()[3], lambda v: 255 if v > 24 else 0).getbbox() for i in ims]
     x0 = max(0, min(b[0] for b in boxes) - 3)
@@ -50,6 +51,7 @@ atlas = bleed(atlas)
 atlas.save("assets/arbres.png")
 with open("arbres.blood", "w", encoding="utf-8", newline="\n") as o:
     o.write("// arbres.blood - cases de assets/arbres.png, ecrit par tools/build_arbres.py.\nnamespace zombies\n\n")
+    o.write("pub const TREE_COLS: f32 = %d.0\n" % NA)
     o.write("pub const TREE_ROWS: f32 = %d.0\n\n" % len(NAMES))
     o.write("pub fn tree_tile(sp: u64) -> [f32; 8] {\n    match sp {\n")
     for i, r in enumerate(rows):
