@@ -249,7 +249,10 @@ pub fn t_name(k: u64) -> str {
 pub const UPMAX: u64 = 2u64
 pub fn t_reach_at(k: u64, lvl: u64) -> f32 { if k == T_HERSE { t_range(k) } else { t_range(k) * (1.0 + 0.1 * lvl.to_f32()) } }
 pub fn t_reach(t: Tower) -> f32 { t_reach_at(t.kind, t.lvl) }
-pub fn t_up(t: Tower) -> f32 { 1.0 + 0.4 * t.lvl.to_f32() }
+pub fn t_up(t: Tower) -> f32 { (1.0 + 0.4 * t.lvl.to_f32()) * t_tier(t.kind) }
+pub fn t_tier(k: u64) -> f32 {
+    match k { 10u64 => 1.1, 11u64 => 1.15, 12u64 => 1.2, 13u64 => 1.26, 14u64 => 1.33, 15u64 => 1.4, _ => 1.0 }
+}
 pub fn up_cost(t: Tower) -> u64 { t_cost(t.kind) * (3u64 + 3u64 * t.lvl) / 4u64 }
 pub fn up_text(k: u64) -> str {
     match k {
@@ -278,12 +281,12 @@ pub fn t_stats(k: u64) -> str {
         7u64 => "Fige 3 s · se retend en 14 s · rayon 2,3",
         8u64 => "220 en zone · un tir toutes les 4,5 s · portée 16",
         9u64 => "+25 % de dégâts à moins de 4,5 cases",
-        10u64 => "140 à toute la file · un tir toutes les 2,2 s · portée 12",
-        11u64 => "12 par tir · 7,7 tirs/s · portée 7",
-        12u64 => "60 en zone · fige 2 s · un souffle toutes les 9 s · portée 6",
-        13u64 => "260 par tir · cloue 1,6 s · un tir toutes les 2,4 s · portée 10,5",
-        14u64 => "40 en zone, puis brûlure 22/s et lenteur 4 s · un tir toutes les 3,4 s · portée 9",
-        _ => "90, puis saute sur 4 noyés voisins · un tir toutes les 1,6 s · portée 8",
+        10u64 => "154 à toute la file · un tir toutes les 2,2 s · portée 12",
+        11u64 => "14 par tir · 7,7 tirs/s · portée 7",
+        12u64 => "72 en zone · fige 2 s · un souffle toutes les 9 s · portée 6",
+        13u64 => "328 par tir · cloue 1,6 s · un tir toutes les 2,4 s · portée 10,5",
+        14u64 => "53 en zone, puis brûlure 29/s et lenteur 4 s · un tir toutes les 3,4 s · portée 9",
+        _ => "126, puis saute sur 4 noyés voisins · un tir toutes les 1,6 s · portée 8",
     }
 }
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
