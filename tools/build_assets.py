@@ -1682,7 +1682,8 @@ def make_keep():
         o.append(box("mur_s", (1.5, 0.45, hh), (-0.65 + i * 1.5, -1.65, 0.3 + hh / 2), st if i % 2 else st2))
     o.append(box("pignon", (0.45, 3.75, 4.3), (4.6, 0, 2.45), st))
     o.append(prism("pignon_haut", 4.375, 4.825, -1.875, 1.875, 4.6, 1.5, st))
-    o.append(box("herbe", (5.6, 2.9, 0.06), (1.6, 0, 0.33), "5f7f40"))
+    for i in range(11):
+        o.append(ico("herbe", rnd.uniform(0.35, 0.7), (rnd.uniform(-0.6, 3.9), rnd.uniform(-1.1, 1.2), 0.3), rnd.choice(("5f7f40", "557538", "6a8a48")), sub=1, scale=(1.3, 1.0, 0.22), jitter=0.12, seed=rnd.randrange(9999)))
     for i in range(9):
         sz = rnd.uniform(0.25, 0.6)
         o.append(box("gravat", (sz, sz * 0.8, sz * 0.6), (rnd.uniform(1.5, 5.0), rnd.uniform(-2.0, -0.9), 0.3 + sz * 0.3), st2, rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(0, 3))))
@@ -1696,11 +1697,23 @@ def make_keep():
         d.append(box("archere", (0.1, 0.22, 0.8), (-4.82, 0, z), dk))
         for s in (-1, 1):
             d.append(box("archere2", (0.22, 0.1, 0.8), (-3.3, s * 1.52, z - 0.5), dk))
+    iv = []
     for s in (-1, 1):
-        d.append(box("lierre", (1.3, 0.08, 3.2), (-2.6, s * 1.52, 1.9), "4f6f38"))
-        d.append(box("lierre2", (0.7, 0.08, 1.6), (-3.6, s * 1.52, 4.0), "5d7d42"))
-    d.append(box("lierre3", (2.2, 0.08, 1.5), (2.4, 1.9, 1.1), "4f6f38"))
-    export_static("d4_centre", o + [flag] + layer3(d), "script Blender")
+        iv += ivy(-3.6, -1.9, s * 1.55, 0.3, 5.6, rnd, 46)
+    iv += ivy(1.2, 3.6, 1.92, 0.35, 2.3, rnd, 20)
+    export_static("d4_centre", o + [flag] + layer3(d) + iv, "script Blender")
+
+
+def ivy(x0, x1, y, z0, z1, rnd, n):
+    out = []
+    for i in range(n):
+        t = rnd.random() ** 1.7
+        z = z0 + t * (z1 - z0)
+        half = (x1 - x0) / 2 * (1 - 0.7 * t)
+        x = (x0 + x1) / 2 + rnd.uniform(-half, half) + 0.3 * math.sin(z * 1.9 + x0)
+        r = rnd.uniform(0.24, 0.42) * (1 - 0.4 * t)
+        out.append(ico("lierre", r, (x, y, z), rnd.choice(("3f5f30", "4f6f38", "5d7d42", "486836")), sub=1, scale=(1.3, 0.3, 1.0), jitter=0.12, seed=rnd.randrange(9999)))
+    return out
 
 
 def make_ruintower():
@@ -1718,8 +1731,9 @@ def make_ruintower():
     for i in range(6):
         sz = rnd.uniform(0.25, 0.5)
         o.append(box("gravat", (sz, sz * 0.8, sz * 0.6), (rnd.uniform(0.6, 1.8), rnd.choice((-1, 1)) * rnd.uniform(0.6, 1.2), sz * 0.3), st2, rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(0, 3))))
-    d = [box("archere", (0.1, 0.22, 0.8), (-1.84, 0, 1.8), "22252a"), box("lierre", (1.2, 0.08, 1.6), (1.0, -0.27, 0.9), "4f6f38"), box("lierre2", (1.0, 0.08, 1.2), (1.1, 0.27, 0.7), "5d7d42")]
-    export_static("d4_bati", o + layer3(d), "script Blender")
+    d = [box("archere", (0.1, 0.22, 0.8), (-1.84, 0, 1.8), "22252a")]
+    iv = ivy(0.35, 1.65, -0.29, 0.1, 2.0, rnd, 14) + ivy(0.5, 1.7, 0.29, 0.1, 1.5, rnd, 10)
+    export_static("d4_bati", o + layer3(d) + iv, "script Blender")
 
 
 def make_rubble():
