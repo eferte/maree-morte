@@ -3696,7 +3696,7 @@ static uint64_t blood_ui_poll_impl(
                             [NSApp sendEvent:e];
                             tl_live_poll.in_appkit_send = false;
                         }
-                    } else if (t == NSEventTypeScrollWheel) {
+                    } else if (t == NSEventTypeScrollWheel || t == NSEventTypeMagnify) {
                         if (has_sibling && hosted_sibling_for_view(dst, shell_hit_view(dst, e.locationInWindow))) {
                             end_shell_borrow(dst);
                             dst = NULL;
@@ -3717,14 +3717,19 @@ static uint64_t blood_ui_poll_impl(
                                     .t_ns = ts,
                                 });
                             }
-                            bool precise = e.hasPreciseScrollingDeltas;
+                            // Maree Mortelle : un pincement du trackpad arrive comme un defilement fin vertical,
+                            // ecarter les doigts valant un defilement vers le haut ; 40 pt par facteur 1,12.
+                            bool pinch = t == NSEventTypeMagnify;
+                            bool precise = pinch || e.hasPreciseScrollingDeltas;
                             // 640.0 (40 pt * 16) for discrete wheel steps (40 pt per notch at 1/16 pt fixed-point).
                             double unit = precise ? 16.0 : 640.0;
+                            double wdx = pinch ? 0.0 : e.scrollingDeltaX;
+                            double wdy = pinch ? log(fmax(1.0 + e.magnification, 0.1)) / 0.002833 : e.scrollingDeltaY;
                             inbox_push(dst, (HostEvent){
                                 .kind = 6u,
-                                .mods = pack_wheel_mods(e.modifierFlags, e.phase, e.momentumPhase, precise),
-                                .a = (int32_t)lround(e.scrollingDeltaX * unit),
-                                .b = (int32_t)lround(e.scrollingDeltaY * unit),
+                                .mods = pack_wheel_mods(e.modifierFlags, e.phase, pinch ? NSEventPhaseNone : e.momentumPhase, precise),
+                                .a = (int32_t)lround(wdx * unit),
+                                .b = (int32_t)lround(wdy * unit),
                                 .t_ns = ts,
                             });
                         }
