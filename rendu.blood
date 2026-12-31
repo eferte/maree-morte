@@ -234,7 +234,15 @@ fn draw_obj(mut g: Game, typ: u64, i: u64, tr: f32, tg: f32, tb: f32) {
     if typ == 0u64 {
         draw_decor(mut g, i, tr, tg, tb)
     } else if typ == 1u64 {
-        draw_tower(mut g, i, tr, tg, tb)
+        if lit(g, i) {
+            let p = 0.5 + 0.5 * std.f32.sin(g.time * 4.5)
+            draw_tower(mut g, i, tr * (1.1 + 0.55 * p), tg * (1.05 + 0.42 * p), tb * (1.0 - 0.1 * p))
+        } else if g.sel == i.to_i64() {
+            let p = 0.5 + 0.5 * std.f32.sin(g.time * 4.5)
+            draw_tower(mut g, i, tr * (1.0 - 0.15 * p), tg * (1.05 + 0.45 * p), tb * (1.2 + 1.1 * p))
+        } else {
+            draw_tower(mut g, i, tr, tg, tb)
+        }
     } else {
         draw_zombie(mut g, i, tr, tg, tb)
     }
@@ -414,6 +422,20 @@ fn ground_ring(mut g: Game, x: f32, y: f32, rad: f32, wd: f32, c: ui.Color) {
         if i > 0u64 { line(mut g.out, px, py, sx, sy, wd, c) }
         px = sx
         py = sy
+    }
+}
+
+fn lit(g: Game, i: u64) -> bool {
+    let t = g.towers[i]
+    if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() && g.sel.to_u64() != i {
+        if t_boosted(t.kind) && relic_near(g.towers[g.sel.to_u64()], t.cx, t.cy) { return true }
+    }
+    if g.pick < 0i64 || !g.hov || !can_build(g, g.pick.to_u64(), g.hy * N + g.hx) { return false }
+    let k = g.pick.to_u64()
+    if k == T_RELIQUAIRE {
+        t_boosted(t.kind) && std.f32.hypot(t.cx.to_f32() - g.hx.to_f32(), t.cy.to_f32() - g.hy.to_f32()) < t_range(k)
+    } else {
+        t_boosted(k) && relic_near(t, g.hx, g.hy)
     }
 }
 
@@ -1069,6 +1091,16 @@ pub fn render(mut g: Game) {
         }
     }
     overlays(mut g, tr, tg, tb)
+    if g.soltex && (g.menu || g.unlock > 0.0) {
+        let kept = 0u64
+        for j in 0..g.out.len() {
+            if ui.engine.tri_has_depth(g.out[j]) {
+                g.out[kept] = g.out[j]
+                kept = kept + 1u64
+            }
+        }
+        g.out.truncate(kept)
+    }
     g.ntris = g.out.len()
     if g.thumbs.len() < KINDS {
         for k in 0..KINDS { g.thumbs.push([]) }
@@ -1270,7 +1302,7 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
         let rad = t_reach(t)
         ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, rad, 2.0, rgba(1.0, 0.95, 0.6, 0.85))
         let (bx, by, bok) = ctx_box(g)
-        if bok && t.lvl < UPMAX && t.kind != T_HERSE && g.mx >= bx && g.mx <= bx + CTXW && g.my >= by + 30.0 && g.my <= by + 72.0 {
+        if bok && t.lvl < UPMAX && t.kind != T_HERSE && g.mx >= bx && g.mx <= bx + CTXW && g.my >= by + 36.0 && g.my <= by + 70.0 {
             ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, t_reach_at(t.kind, t.lvl + 1u64), 1.6, rgba(0.5, 0.95, 1.0, 0.8))
         }
         cell_quad(mut g, t.cx, t.cy, rgba(1.0, 0.95, 0.6, 0.3))

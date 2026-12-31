@@ -181,12 +181,23 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         v.text("n", "${t_name(t.kind)} · niveau ${t.lvl + 1u64}", gold)
                         v.text("s", t_stats(t.kind), small)
                         if t.lvl > 0u64 { v.text("u", "Améliorée : dégâts +${t.lvl * 40u64} %, portée +${t.lvl * 10u64} %", small) }
+                        if t.kind == T_RELIQUAIRE {
+                            v.text("r", "${relic_count(g, t.cx, t.cy, t_reach(t))} arme(s) renforcée(s)", gold)
+                        } else if t_boosted(t.kind) && relic_pct(g, t.cx, t.cy) > 0u64 {
+                            v.text("r", "Renfort des reliquaires : +${relic_pct(g, t.cx, t.cy)} %", gold)
+                        }
                         v.text("k", "U améliore, X vend, Échap ferme le menu.", small)
                     } else if g.pick >= 0i64 {
                         let k = g.pick.to_u64()
                         v.text("h", t_help(k), lab)
                         v.text("s", t_stats(k), gold)
-                        v.text("c", "Clic sur une case verte : poser. Clic droit : annuler.", small)
+                        if g.hov && k == T_RELIQUAIRE {
+                            v.text("r", "Ici : ${relic_count(g, g.hx, g.hy, t_range(k))} arme(s) renforcée(s)", gold)
+                        } else if g.hov && t_boosted(k) && relic_pct(g, g.hx, g.hy) > 0u64 {
+                            v.text("r", "Ici : renfort des reliquaires +${relic_pct(g, g.hx, g.hy)} %", gold)
+                        } else {
+                            v.text("c", "Clic sur une case verte : poser. Clic droit : annuler.", small)
+                        }
                     } else {
                         let hv = if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
                         if hv >= 0i64 {
@@ -268,20 +279,20 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 v.row("r", ui.Box { h: .Hug }) { mut v =>
                     v.row("x", ui.Box { w: .Fixed(cmx), h: .Fixed(1.0) }, |mut _v| {})
                     v.col("ctx", ui.Box { w: .Fixed(CTXW), h: .Fixed(CTXH), gap: 6.0, pad: ui.Insets.all(10.0), style: ctx }) { mut v =>
-                        v.row("hd", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                        v.row("hd", ui.Box { h: .Fixed(20.0), gap: 6.0, align: .Center }) { mut v =>
                             v.text("n", t_name(t.kind), gold)
                             for i in 0..(UPMAX + 1u64) {
                                 v.row("p${i}", ui.Box { w: .Fixed(9.0), h: .Fixed(9.0), style: if i <= t.lvl { seg_on } else { seg_off } }, |mut _v| {})
                             }
                         }
-                        v.row("up", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if top || poor { wide_off } else { wide_go } }) { mut v =>
-                            if !top { v.on_click(Msg.Up) }
+                        v.row("up", ui.Box { h: .Fixed(34.0), gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 0.0), style: if top || poor { wide_off } else { wide_go } }) { mut v =>
                             v.text("l", if top { "Niveau maximum" } else { "Améliorer  ${up_cost(t)}" }, if top || poor { lab_off } else { lab })
                             if !top { coin(mut v, "c", g.time, 14.0, poor) }
                         }
-                        v.text("e", if top { "Cette arme est au plus haut niveau" } else { up_text(t.kind) }, small)
-                        v.row("sell", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: wide }) { mut v =>
-                            v.on_click(Msg.Sell)
+                        v.row("e", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v =>
+                            v.text("t", if top { "Cette arme est au plus haut niveau" } else { up_text(t.kind) }, small)
+                        }
+                        v.row("sell", ui.Box { h: .Fixed(34.0), gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 0.0), style: wide }) { mut v =>
                             v.text("l", "Vendre  +${t_paid(t) * 6u64 / 10u64}", lab)
                             coin(mut v, "c", g.time + 0.5, 14.0, false)
                         }
@@ -349,7 +360,10 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 ui.InputKind.Leave => ui.Reply<Msg>.Send(Msg.Drop),
                 ui.InputKind.Move => ui.Reply<Msg>.Send(Msg.Mouse { x: e.x, y: e.y, w: e.rect.w, h: e.rect.h }),
                 ui.InputKind.Down { button, clicks } => {
-                    if inhud {
+                    if inctx {
+                        let ry = e.y - by
+                        if button != ui.Button.Left { ui.Reply<Msg>.Take } else if ry >= 36.0 && ry <= 70.0 { ui.Reply<Msg>.Send(Msg.Up) } else if ry >= 98.0 && ry <= 132.0 { ui.Reply<Msg>.Send(Msg.Sell) } else { ui.Reply<Msg>.Take }
+                    } else if inhud {
                         ui.Reply<Msg>.Pass
                     } else if button == ui.Button.Left {
                         ui.Reply<Msg>.Send(Msg.LDown { x: e.x, y: e.y })
@@ -403,8 +417,8 @@ fn resize(mut g: Game, w: f32, h: f32) {
 }
 
 fn target(g: Game) -> i64 {
-    let hv = if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
-    if hv >= 0i64 { hv } else { g.sel }
+    if g.sel >= 0i64 { return g.sel }
+    if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
 }
 
 fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.sys.Fs } {

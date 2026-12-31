@@ -290,6 +290,25 @@ pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
 pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
 pub fn t_active(k: u64) -> bool { k == T_CLOCHE }
+pub fn t_boosted(k: u64) -> bool { k != T_CLOCHE && k != T_FILET && k != T_RELIQUAIRE }
+pub fn relic_near(o: Tower, cx: u64, cy: u64) -> bool {
+    o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - cx.to_f32(), o.cy.to_f32() - cy.to_f32()) < t_reach(o)
+}
+pub fn relic_pct(g: Game, cx: u64, cy: u64) -> u64 {
+    let m: f32 = 1.0
+    for i in 0..g.towers.len() {
+        if relic_near(g.towers[i], cx, cy) { m = m * (1.25 + 0.1 * g.towers[i].lvl.to_f32()) }
+    }
+    (std.f32.min(m, 2.5) * 100.0 + 0.5).to_u64() - 100u64
+}
+pub fn relic_count(g: Game, cx: u64, cy: u64, reach: f32) -> u64 {
+    let n = 0u64
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        if t_boosted(t.kind) && std.f32.hypot(t.cx.to_f32() - cx.to_f32(), t.cy.to_f32() - cy.to_f32()) < reach { n = n + 1u64 }
+    }
+    n
+}
 pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 0u64 } else { (k - 3u64) * 5u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
 pub fn unlocked(g: Game, k: u64) -> bool { g.bench || g.wave >= t_unlock(k) }
@@ -1418,7 +1437,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
     }
     for r in 0..g.towers.len() {
         let o = g.towers[r]
-        if o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - t.cx.to_f32(), o.cy.to_f32() - t.cy.to_f32()) < t_reach(o) {
+        if relic_near(o, t.cx, t.cy) {
             mult = mult * (1.25 + 0.1 * o.lvl.to_f32())
         }
     }
