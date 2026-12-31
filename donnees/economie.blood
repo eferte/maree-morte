@@ -1,0 +1,21 @@
+// economie.blood - table de l'economie : depart, vente, surcout, ameliorations, reliquaires, niveaux. Equilibrage : modifier ici.
+namespace zombies
+
+pub const START_COINS: u64 = 300u64 // ecus au debut d'une partie
+pub const ABBEY_HP: i64 = 20i64 // points de vie de l'abbaye
+
+pub const SELL_NUM: u64 = 6u64 // la vente rend SELL_NUM / SELL_DEN du total paye
+pub const SELL_DEN: u64 = 10u64
+pub const SURCHARGE_FREE: u64 = 10u64 // tours posees sans surcout
+pub const SURCHARGE_PCT: u64 = 3u64 // surcout par tour au-dela, en %
+
+pub const UP_DMG: f32 = 0.4 // degats gagnes par amelioration
+pub const UP_RANGE: f32 = 0.1 // portee gagnee par amelioration
+pub const LEVEL_DMG: f32 = 0.2 // degats gagnes par niveau de la partie (un niveau toutes les 10 marees)
+
+pub const RELIC_BOOST: f32 = 1.25 // multiplicateur d'un reliquaire voisin
+pub const RELIC_BOOST_UP: f32 = 0.1 // en plus par amelioration du reliquaire
+pub const RELIC_CAP: f32 = 2.5 // plafond du cumul des reliquaires
+
+// Prime de fin de maree.
+pub fn wave_bonus(w: u64) -> u64 { 60u64 + 9u64 * std.num.min(w, 20u64) }

@@ -1,0 +1,106 @@
+// armes.blood - table des armes : identifiants, prix, portee, paliers, deblocage. Equilibrage : modifier ici.
+namespace zombies
+
+pub const T_ARBALETE: u64 = 0u64
+pub const T_BOMBARDE: u64 = 1u64
+pub const T_SALIERE: u64 = 2u64
+pub const T_CLOCHE: u64 = 3u64
+pub const T_PHARE: u64 = 4u64
+pub const T_HERSE: u64 = 5u64
+pub const T_FEU: u64 = 6u64
+pub const T_FILET: u64 = 7u64
+pub const T_TREBUCHET: u64 = 8u64
+pub const T_RELIQUAIRE: u64 = 9u64
+pub const T_BALISTE: u64 = 10u64
+pub const T_ORGUE: u64 = 11u64
+pub const T_CORNE: u64 = 12u64
+pub const T_HARPON: u64 = 13u64
+pub const T_POIX: u64 = 14u64
+pub const T_ELME: u64 = 15u64
+pub const KINDS: u64 = 16u64
+
+pub fn t_cost(k: u64) -> u64 {
+    match k {
+        0u64 => 60u64, 1u64 => 130u64, 2u64 => 90u64, 3u64 => 110u64, 4u64 => 220u64, 5u64 => 40u64, 6u64 => 170u64,
+        7u64 => 70u64, 8u64 => 260u64, 9u64 => 240u64, 10u64 => 280u64, 11u64 => 320u64, 12u64 => 400u64, 13u64 => 300u64, 14u64 => 340u64, _ => 450u64,
+    }
+}
+
+pub fn t_range(k: u64) -> f32 {
+    match k {
+        0u64 => 7.5, 1u64 => 7.0, 2u64 => 4.8, 3u64 => 7.5, 4u64 => 11.5, 5u64 => 0.95, 6u64 => 4.6,
+        7u64 => 2.3, 8u64 => 16.0, 9u64 => 4.5, 10u64 => 12.0, 11u64 => 7.0, 12u64 => 6.0, 13u64 => 10.5, 14u64 => 9.0, _ => 8.0,
+    }
+}
+
+pub const UPMAX: u64 = 2u64
+pub fn t_reach_at(k: u64, lvl: u64) -> f32 { if k == T_HERSE { t_range(k) } else { t_range(k) * (1.0 + UP_RANGE * lvl.to_f32()) } }
+
+pub fn t_tier(k: u64) -> f32 {
+    match k { 10u64 => 1.1, 11u64 => 1.15, 12u64 => 1.2, 13u64 => 1.26, 14u64 => 1.33, 15u64 => 1.61, _ => 1.0 }
+}
+
+pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 0u64 } else { (k - 3u64) * 5u64 } }
+pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, _ => 60.0 } }
+pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
+pub fn t_active(k: u64) -> bool { k == T_CLOCHE }
+pub fn t_boosted(k: u64) -> bool { k != T_CLOCHE && k != T_FILET && k != T_RELIQUAIRE }
+pub fn t_arc(k: u64) -> bool { k == T_BOMBARDE || k == T_TREBUCHET || k == T_POIX }
+
+// Degats de base : par tir, ou par seconde pour les armes continues (saliere, phare, herse, feu gregeois).
+// Multiplies ensuite par le niveau de la partie, l'amelioration de la tour et les reliquaires (regles/economie.blood).
+pub fn t_dmg(k: u64) -> f32 {
+    match k {
+        0u64 => 21.0, // arbalete, par tir
+        1u64 => 48.0, // bombarde, en zone
+        2u64 => 5.0, // saliere, par seconde
+        4u64 => 70.0, // phare, par seconde
+        5u64 => 45.0, // herse, par seconde
+        6u64 => 16.0, // feu gregeois, par seconde (brulure : FEU_BURN_DMG)
+        8u64 => 210.0, // trebuchet, en zone
+        10u64 => 140.0, // baliste, a toute la file
+        11u64 => 12.0, // orgue, par tir
+        12u64 => 60.0, // corne de brume, par souffle
+        13u64 => 260.0, // harpon, par tir
+        14u64 => 40.0, // poix, en zone (brulure : POIX_BURN_K)
+        15u64 => 90.0, // feu Saint-Elme, premier noye
+        _ => 0.0, // cloche, filet, reliquaire : aucun degat
+    }
+}
+
+// Repos entre deux tirs, en secondes. La cloche est dans t_act_cd.
+pub fn t_cd(k: u64) -> f32 {
+    match k {
+        0u64 => 0.7, // arbalete
+        1u64 => 2.6, // bombarde
+        7u64 => 14.0, // filet (-20 % par amelioration)
+        8u64 => 4.5, // trebuchet
+        10u64 => 2.2, // baliste
+        11u64 => 0.13, // orgue
+        12u64 => 9.0, // corne de brume
+        13u64 => 2.4, // harpon
+        14u64 => 3.4, // poix
+        15u64 => 1.6, // feu Saint-Elme
+        _ => 0.0, // armes continues
+    }
+}
+
+// Rayon d'impact des projectiles en cloche.
+pub fn t_splash(k: u64) -> f32 { match k { 8u64 => 3.2, 14u64 => 2.6, _ => 2.0 } }
+
+// Carre de la distance en dessous de laquelle une arme en cloche ne tire pas.
+pub fn t_near2(k: u64) -> f32 { if k == T_BOMBARDE || k == T_POIX { 2.2 * 2.2 } else if k == T_TREBUCHET { 25.0 } else { 0.0 } }
+
+pub const ARBALETE_VS_SCAPH: f32 = 0.6 // part des degats de l'arbalete sur un scaphandrier
+pub const FILET_ROOT: f32 = 3.0 // secondes d'immobilisation
+pub const CORNE_ROOT: f32 = 2.0
+pub const HARPON_ROOT: f32 = 1.6
+pub const FEU_BURN_S: f32 = 3.0 // duree de la brulure
+pub const FEU_BURN_DMG: f32 = 18.0 // brulure par seconde
+pub const POIX_BURN_S: f32 = 5.0
+pub const POIX_BURN_K: f32 = 0.55 // brulure par seconde = degats de l'impact x ce facteur
+pub const POIX_SLOW: f32 = 6.0 // lenteur (decroit de 1,5 par seconde)
+pub const ELME_HOPS: u64 = 5u64 // noyes touches par eclair
+pub const ELME_FALLOFF: f32 = 0.75 // degats gardes a chaque saut
+pub const ELME_JUMP: f32 = 3.2 // distance maximale d'un saut
+pub const CLOCHE_LURE: f32 = 5.0 // secondes d'attirance

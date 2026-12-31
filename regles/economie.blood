@@ -1,0 +1,40 @@
+// economie.blood - economie : prix, ameliorations, reliquaires, niveaux, deblocages.
+namespace zombies
+
+pub fn t_reach(t: Tower) -> f32 { t_reach_at(t.kind, t.lvl) }
+pub fn t_up(t: Tower) -> f32 { (1.0 + UP_DMG * t.lvl.to_f32()) * t_tier(t.kind) }
+pub fn up_cost(t: Tower) -> u64 { t_cost(t.kind) * (3u64 + 3u64 * t.lvl) / 4u64 }
+
+pub fn t_paid(t: Tower) -> u64 {
+    let p = t_cost(t.kind)
+    for l in 0..t.lvl { p = p + t_cost(t.kind) * (3u64 + 3u64 * l) / 4u64 }
+    p
+}
+
+pub fn surcharge(g: Game) -> u64 { if g.towers.len() > SURCHARGE_FREE { SURCHARGE_PCT * (g.towers.len() - SURCHARGE_FREE) } else { 0u64 } }
+pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
+
+pub fn relic_near(o: Tower, cx: u64, cy: u64) -> bool {
+    o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - cx.to_f32(), o.cy.to_f32() - cy.to_f32()) < t_reach(o)
+}
+
+pub fn relic_pct(g: Game, cx: u64, cy: u64) -> u64 {
+    let m: f32 = 1.0
+    for i in 0..g.towers.len() {
+        if relic_near(g.towers[i], cx, cy) { m = m * (RELIC_BOOST + RELIC_BOOST_UP * g.towers[i].lvl.to_f32()) }
+    }
+    (std.f32.min(m, RELIC_CAP) * 100.0 + 0.5).to_u64() - 100u64
+}
+
+pub fn relic_count(g: Game, cx: u64, cy: u64, reach: f32) -> u64 {
+    let n = 0u64
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        if t_boosted(t.kind) && std.f32.hypot(t.cx.to_f32() - cx.to_f32(), t.cy.to_f32() - cy.to_f32()) < reach { n = n + 1u64 }
+    }
+    n
+}
+
+pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
+pub fn unlocked(g: Game, k: u64) -> bool { g.bench || g.wave >= t_unlock(k) }
+pub fn t_mult(g: Game) -> f32 { 1.0 + LEVEL_DMG * (level(g) - 1u64).to_f32() }

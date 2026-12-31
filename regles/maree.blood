@@ -1,0 +1,128 @@
+// maree.blood - maree : phases d'une vague et pas de simulation (update).
+namespace zombies
+
+pub fn build_time(g: Game) -> f32 { if g.newscene { BUILD_S_SCENE } else if g.wave == 0u64 { BUILD_S_FIRST } else { BUILD_S } }
+
+pub fn launch(mut g: Game) {
+    if g.phase != PH_BUILD { return }
+    g.phase = PH_EBB
+    g.newscene = false
+    sfx(mut g, 12u64)
+    g.pt = 0.0
+    g.queue.clear()
+    for k in 0..4u64 {
+        for i in 0..wave_count(g.wave, k) { g.queue.push(k) }
+    }
+    let n = g.queue.len()
+    for i in 0..n {
+        let j = i + g.rng.below(n - i)
+        let t = g.queue[i]
+        g.queue[i] = g.queue[j]
+        g.queue[j] = t
+    }
+    g.spawn_iv = (EBB_S + wave_slack(g.wave) - 12.0) / std.f32.max(1.0, n.to_f32())
+    g.spawn_t = 5.0
+    say(mut g, "La mer se retire… coefficient ${wave_coef(g.wave)}")
+}
+
+pub fn update(mut g: Game, dt: f32) {
+    g.time = g.time + dt
+    g.note_t = std.f32.max(0.0, g.note_t - dt)
+    g.levelup = std.f32.max(0.0, g.levelup - dt)
+    g.unlock = std.f32.max(0.0, g.unlock - dt)
+    g.shake = std.f32.max(0.0, g.shake - dt)
+    if g.phase == PH_WON || g.phase == PH_LOST {
+        parts_tick(mut g, dt)
+        return
+    }
+    let low = wave_low(g.wave)
+    g.pt = g.pt + dt
+    let dry: f32 = if g.phase == PH_BUILD { 0.0 } else { 1.0 }
+    g.wither = g.wither + std.f32.clamp(dry - g.wither, -dt / 5.0, dt / 9.0)
+    if g.phase == PH_BUILD && g.pt >= build_time(g) { launch(mut g) }
+    if g.phase == PH_EBB {
+        g.tide = HIGH + (low - HIGH) * smooth01(g.pt / EBB_S)
+        if g.pt >= EBB_S {
+            g.phase = PH_SLACK
+            g.pt = 0.0
+        }
+    } else if g.phase == PH_SLACK {
+        g.tide = low + 0.04 * std.f32.sin(g.time * 0.8)
+        if g.pt >= wave_slack(g.wave) {
+            g.phase = PH_FLOOD
+            g.pt = 0.0
+            g.queue.clear()
+            say(mut g, "La mer remonte !")
+        }
+    } else if g.phase == PH_FLOOD {
+        g.tide = low + (HIGH - low) * smooth01(g.pt / FLOOD_S)
+        if g.pt >= FLOOD_S {
+            g.phase = PH_CLEAN
+            g.pt = 0.0
+            g.tide = HIGH
+        }
+    } else if g.phase == PH_CLEAN {
+        g.tide = HIGH
+        if g.zombies.len() == 0u64 {
+            let bonus = wave_bonus(g.wave)
+            g.coins = g.coins + bonus
+            g.wave = g.wave + 1u64
+            g.phase = PH_BUILD
+            let nk = g.wave / 5u64 + 3u64
+            let gift = g.wave % 5u64 == 0u64 && nk < KINDS
+            if g.wave % 10u64 == 0u64 {
+                let lv = level(g)
+                g.levelup = 9.0
+                g.lvl_title = "Niveau ${lv}"
+                g.hp = ABBEY_HP
+                sfx(mut g, 11u64)
+                g.lvl_note = if gift { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." }
+            }
+            if g.wave % SCENE_LEN == 0u64 && g.opened < SCENES {
+                g.opened = g.opened + 1u64
+                g.save = true
+                g.unlock = 15.0
+                sfx(mut g, 11u64)
+            }
+            say(mut g, if gift { "Marée repoussée ! +${bonus} écus · nouvelle arme : ${t_name(nk)}" } else { "Marée repoussée ! +${bonus} écus" })
+            sfx(mut g, 13u64)
+            preview(mut g)
+            g.pt = 0.0
+        }
+    } else {
+        g.tide = HIGH
+    }
+    g.flow_t = g.flow_t - dt
+    if g.flow_t <= 0.0 && (g.phase == PH_EBB || g.phase == PH_FLOOD || g.phase == PH_SLACK) {
+        g.flow_t = 0.35
+        flow(mut g)
+    }
+    if g.phase == PH_EBB || g.phase == PH_SLACK {
+        g.spawn_t = g.spawn_t - dt
+        if g.spawn_t <= 0.0 { spawn(mut g) }
+    }
+    for i in 0..g.zombies.len() {
+        if g.zombies[i].burn > 0.0 {
+            g.zombies[i].burn = g.zombies[i].burn - dt
+            hurt(mut g, i, g.zombies[i].burnd * dt)
+        }
+    }
+    for i in 0..g.zombies.len() { move_zombie(mut g, i, dt) }
+    for i in 0..g.towers.len() { tower_tick(mut g, i, dt) }
+    shots_tick(mut g, dt)
+    parts_tick(mut g, dt)
+    let i = 0u64
+    while i < g.zombies.len() {
+        if g.zombies[i].state == Z_GONE {
+            let last = g.zombies.len() - 1u64
+            g.zombies[i] = g.zombies[last]
+            g.zombies.truncate(last)
+        } else {
+            i = i + 1u64
+        }
+    }
+    if g.hp <= 0i64 {
+        g.hp = 0i64
+        g.phase = PH_LOST
+    }
+}

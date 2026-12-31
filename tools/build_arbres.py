@@ -1,4 +1,4 @@
-# build_arbres.py - assemble assets/arbres.png et arbres.blood a partir des rendus de arbres_rendu.py.
+# build_arbres.py - assemble assets/arbres.png et rendu/arbres.blood a partir des rendus de arbres_rendu.py.
 # Usage : python tools/build_arbres.py <dossier des rendus>
 import json, glob, os, sys
 import numpy as np
@@ -49,7 +49,7 @@ for j, name in enumerate(NAMES):
     rows.append((cw * unit, ch * unit, (R / 2 - x0) / cw, (meta[name]["base"] * R - y0) / ch, ox / T, oy / T, w / T, h / T))
 atlas = bleed(atlas)
 atlas.save("assets/arbres.png")
-with open("arbres.blood", "w", encoding="utf-8", newline="\n") as o:
+with open("rendu/arbres.blood", "w", encoding="utf-8", newline="\n") as o:
     o.write("// arbres.blood - cases de assets/arbres.png, ecrit par tools/build_arbres.py.\nnamespace zombies\n\n")
     o.write("pub const TREE_COLS: f32 = %d.0\n" % NA)
     o.write("pub const TREE_ROWS: f32 = %d.0\n\n" % len(NAMES))

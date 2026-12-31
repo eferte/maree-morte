@@ -1,0 +1,191 @@
+// acteurs.blood - acteurs : noyes et tours.
+namespace zombies
+
+fn lit(g: Game, i: u64) -> bool {
+    let t = g.towers[i]
+    if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() && g.sel.to_u64() != i {
+        if t_boosted(t.kind) && relic_near(g.towers[g.sel.to_u64()], t.cx, t.cy) { return true }
+    }
+    if g.pick < 0i64 || !g.hov || !can_build(g, g.pick.to_u64(), g.hy * N + g.hx) { return false }
+    let k = g.pick.to_u64()
+    if k == T_RELIQUAIRE {
+        t_boosted(t.kind) && std.f32.hypot(t.cx.to_f32() - g.hx.to_f32(), t.cy.to_f32() - g.hy.to_f32()) < t_range(k)
+    } else {
+        t_boosted(k) && relic_near(t, g.hx, g.hy)
+    }
+}
+
+fn draw_zombie(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
+    let z = g.zombies[i]
+    let h = h_at(g, z.x, z.y)
+    let zz = h
+    let alpha: f32 = 1.0
+    let depth = g.tide - h
+    if z.state == Z_EMERGE {
+        zz = h - 1.7 * std.f32.max(0.0, z.t) / 1.1
+    } else if z.state == Z_DROWN {
+        zz = std.f32.max(h, g.tide - 1.5)
+        alpha = std.f32.clamp(z.t / 1.8, 0.0, 1.0)
+    } else if z.state == Z_DYING {
+        alpha = std.f32.clamp(z.t / 0.55, 0.0, 1.0)
+        zz = h - 0.9 * (1.0 - alpha)
+    } else if depth > 1.5 {
+        alpha = 0.45
+    }
+    let (sx, sy) = scr(g, z.x, z.y, zz)
+    if sx < -60.0 || sx > g.w + 60.0 || sy < -40.0 || sy > g.h + 120.0 { return }
+    let fl = if z.flash > 0.0 { 0.7 } else { 0.0 }
+    let sl = if z.slow > 0.2 { 0.25 } else { 0.0 }
+    let shz = std.f32.max(h, g.tide) + 0.03
+    let (shx, shy) = scr(g, z.x, z.y, shz)
+    if depth <= 0.05 && z.state == Z_WALK {
+        blob(mut g.out, shx, shy, 0.6 * g.zoom, 0.34 * g.zoom, 0.0, 0.0, 0.0, 0.42)
+    }
+    g.dz = zz
+    let frame = (z.anim * 8.0).to_u64() % 8u64
+    let dir = ang_dir(z.head - g.ydir.to_f32() * DSTEP)
+    let fire = z.burn > 0.0 && z.state != Z_DYING
+    let tar = z.slow > 1.05
+    let rooted = z.root > 0.0 && z.state == Z_WALK
+    let dk = if tar { 0.5 } else { 1.0 }
+    if tar { blob(mut g.out, shx, shy, 0.95 * g.zoom, 0.55 * g.zoom, 0.04, 0.03, 0.02, 0.85 * alpha) }
+    if rooted { diamond(mut g.out, shx, shy, 0.62 * g.zoom, 0.36 * g.zoom, rgba(0.75, 0.9, 1.0, 0.45 * alpha)) }
+    if fire {
+        let fk = 0.5 + 0.5 * std.f32.sin(g.time * 17.0 + z.x * 3.0)
+        emit(mut g, z.kind, frame, dir, sx, sy, g.zoom * z_scale(z.kind), tr * dk + 0.5 + 0.3 * fk, tg * dk + 0.12 + 0.12 * fk, tb * dk * 0.7, alpha)
+        for q in 0..3u64 {
+            let ph = g.time * (9.0 + 2.0 * q.to_f32()) + z.y * 2.0 + q.to_f32() * 2.1
+            let hz = (0.7 + 0.55 * q.to_f32()) * z_scale(z.kind)
+            let (fx, fy) = scr(g, z.x, z.y, zz + hz + 0.15 * std.f32.sin(ph))
+            let ox = 0.16 * g.zoom * std.f32.sin(ph * 0.7 + q.to_f32())
+            let r = (0.6 - 0.1 * q.to_f32()) * g.zoom * (0.85 + 0.25 * std.f32.sin(ph * 1.3))
+            blob(mut g.out, fx + ox, fy, r, r * 1.3, 1.0, 0.42, 0.05, 0.85 * alpha)
+            blob(mut g.out, fx + ox, fy + r * 0.2, r * 0.5, r * 0.7, 1.0, 0.9, 0.4, 0.75 * alpha)
+        }
+    } else {
+        emit(mut g, z.kind, frame, dir, sx, sy, g.zoom * z_scale(z.kind), (tr + fl + sl) * dk, (tg + fl + sl) * dk, (tb + fl + sl * 1.5) * dk, alpha)
+    }
+    if depth > 0.08 && z.state != Z_DYING {
+        let wob = 0.5 + 0.08 * std.f32.sin(g.time * 5.0 + z.x)
+        diamond(mut g.out, shx, shy + 0.1 * g.zoom, wob * g.zoom, wob * 0.58 * g.zoom, rgba(0.25 * tr, 0.5 * tg, 0.56 * tb, std.f32.min(0.75, 0.3 + depth * 0.5) * alpha))
+        diamond(mut g.out, shx, shy, wob * 1.25 * g.zoom, wob * 0.72 * g.zoom, rgba(0.85 * tr, 0.95 * tg, 0.98 * tb, 0.16 * alpha))
+    }
+}
+
+fn draw_tower(mut g: Game, i: u64, tr: f32, tg: f32, tb: f32) {
+    let t = g.towers[i]
+    let x = t.cx.to_f32() + 0.5
+    let y = t.cy.to_f32() + 0.5
+    let h = g.hc[t.cy * N + t.cx]
+    let (sx, sy) = scr(g, x, y, h)
+    let k = g.zoom * 0.8
+    let off = g.tide - h > 0.3
+    let dr = if off { 0.55 } else { 1.0 }
+    blob(mut g.out, sx + 0.2 * g.zoom, sy + 0.05 * g.zoom, 1.25 * g.zoom, 0.7 * g.zoom, 0.0, 0.0, 0.0, 0.45)
+    g.dz = h
+    let base = view_dir(g, 0u64)
+    if t.kind == T_ARBALETE {
+        emit(mut g, 12u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        emit(mut g, 13u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_BOMBARDE {
+        emit(mut g, 14u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        let rc = 0.45 * t.anim / 0.25
+        let (hx, hy) = scr(g, x - std.f32.cos(t.aim) * rc, y - std.f32.sin(t.aim) * rc, h)
+        emit(mut g, 15u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), hx, hy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.anim > 0.15 {
+            let (fx, fy) = scr(g, x + std.f32.cos(t.aim) * 1.3, y + std.f32.sin(t.aim) * 1.3, h + 2.6)
+            blob(mut g.out, fx, fy, 0.9 * g.zoom, 0.9 * g.zoom, 1.0, 0.75, 0.3, 0.9)
+        }
+    } else if t.kind == T_SALIERE {
+        emit(mut g, 16u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_FEU || t.kind == T_TREBUCHET || t.kind == T_BALISTE || t.kind == T_ORGUE || t.kind == T_HARPON || t.kind == T_POIX {
+        let rc = if t.kind == T_FEU { 0.0 } else { 0.3 * std.f32.min(1.0, t.anim / 0.25) }
+        let (hx, hy) = scr(g, x - std.f32.cos(t.aim) * rc, y - std.f32.sin(t.aim) * rc, h)
+        emit(mut g, t.kind + 14u64, 0u64, ang_dir(t.aim - g.ydir.to_f32() * DSTEP), hx, hy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.kind == T_ORGUE && t.anim > 0.03 {
+            let (fx, fy) = scr(g, x + std.f32.cos(t.aim) * 1.2, y + std.f32.sin(t.aim) * 1.2, h + 2.0)
+            blob(mut g.out, fx, fy, 0.55 * g.zoom, 0.55 * g.zoom, 1.0, 0.8, 0.35, 0.85)
+        }
+    } else if t.kind == T_ELME {
+        emit(mut g, t.kind + 14u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        if !off {
+            let pulse = 0.5 + 0.5 * std.f32.sin(g.time * 9.0 + t.cx.to_f32()) * std.f32.sin(g.time * 3.1)
+            let a = 0.22 + 0.2 * pulse + 2.0 * t.anim
+            blob(mut g.out, sx, sy - 5.75 * g.kz * k, 0.75 * k, 0.75 * k, 0.6, 0.85, 1.0, std.f32.min(0.9, a))
+            blob(mut g.out, sx, sy - 5.75 * g.kz * k, 0.3 * k, 0.3 * k, 0.95, 1.0, 1.0, std.f32.min(0.95, a * 1.4))
+        }
+    } else if t.kind == T_FILET {
+        let sh = if t.cd > 0.0 { 0.55 } else { 1.0 }
+        emit(mut g, 21u64, 0u64, base, sx, sy, k * (if t.anim > 0.0 { 0.7 } else { 1.0 }), tr * dr * sh, tg * dr * sh, tb * sh, 1.0)
+    } else if t.kind == T_PHARE {
+        emit(mut g, 18u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_CORNE {
+        let sw = if t.anim > 0.0 { 1.0 + 0.06 * std.f32.sin(t.anim * 40.0) } else { 1.0 }
+        emit(mut g, t.kind + 14u64, 0u64, base, sx, sy, k * sw, tr * dr, tg * dr, tb, 1.0)
+    } else if t.kind == T_HERSE || t.kind == T_RELIQUAIRE {
+        emit(mut g, t.kind + 14u64, 0u64, base, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.kind == T_RELIQUAIRE && !off {
+            let pulse = 0.6 + 0.4 * std.f32.sin(g.time * 2.5)
+            blob(mut g.out, sx, sy - 1.0 * g.kz * k, 1.1 * k, 1.1 * k, 1.0, 0.85, 0.4, 0.3 * pulse)
+        }
+    } else {
+        let sw = if t.anim > 0.0 { if std.f32.sin(t.anim * 22.0) > 0.0 { 3u64 } else { 61u64 } } else { 0u64 }
+        let m = if t.kind == T_CLOCHE { 17u64 } else { t.kind + 14u64 }
+        emit(mut g, m, 0u64, (base + sw) % DIRS, sx, sy, k, tr * dr, tg * dr, tb, 1.0)
+        if t.cd <= 0.0 && !off {
+            let bob = std.f32.sin(g.time * 4.0) * 2.0
+            diamond(mut g.out, sx, sy - 3.6 * g.kz * k - 10.0 + bob, 5.0, 5.0, rgba(1.0, 0.8, 0.2, 0.95))
+        }
+    }
+}
+
+fn phare_fx(mut g: Game, i: u64) {
+    let t = g.towers[i]
+    let x = t.cx.to_f32() + 0.5
+    let y = t.cy.to_f32() + 0.5
+    let h = g.hc[t.cy * N + t.cx]
+    let (sx, sy) = scr(g, x, y, h)
+    let k = g.zoom * 0.8
+    let ly = sy - 4.4 * g.kz * k
+    let pulse = 0.6 + 0.4 * std.f32.sin(g.time * 5.0 + t.cx.to_f32())
+    if g.tide - h <= 0.3 { blob(mut g.out, sx, ly, 0.9 * k, 0.9 * k, 1.0, 0.9, 0.5, 0.35 * pulse) }
+    if t.anim > 0.0 {
+        let (ex, ey) = scr(g, t.bx, t.by, t.bz)
+        line(mut g.out, sx, ly, ex, ey, 7.0, rgba(1.0, 0.85, 0.35, 0.25))
+        line(mut g.out, sx, ly, ex, ey, 2.6, rgba(1.0, 0.97, 0.8, 0.95))
+        blob(mut g.out, ex, ey, 0.5 * g.zoom, 0.5 * g.zoom, 1.0, 0.9, 0.5, 0.8)
+    }
+}
+
+fn draw_obj(mut g: Game, typ: u64, i: u64, tr: f32, tg: f32, tb: f32) {
+    let s0 = g.out.len()
+    g.emd = false
+    if typ == 0u64 {
+        draw_decor(mut g, i, tr, tg, tb)
+    } else if typ == 1u64 {
+        if lit(g, i) {
+            let p = 0.5 + 0.5 * std.f32.sin(g.time * 4.5)
+            draw_tower(mut g, i, tr * (0.95 + 1.05 * p), tg * (0.9 + 0.8 * p), tb * (0.85 - 0.3 * p))
+        } else if g.sel == i.to_i64() {
+            let p = 0.5 + 0.5 * std.f32.sin(g.time * 4.5)
+            draw_tower(mut g, i, tr * (1.0 - 0.15 * p), tg * (1.05 + 0.45 * p), tb * (1.2 + 1.1 * p))
+        } else {
+            draw_tower(mut g, i, tr, tg, tb)
+        }
+    } else {
+        draw_zombie(mut g, i, tr, tg, tb)
+    }
+    if !g.soltex || !g.emd { return }
+    let e1 = g.em1
+    for j in s0..g.em0 {
+        let t = g.out[j]
+        if !ui.engine.tri_has_depth(t) {
+            let pa = std.simd.f32x2.to_array(t.a)
+            let pb = std.simd.f32x2.to_array(t.b)
+            let pc = std.simd.f32x2.to_array(t.c)
+            g.out[j] = ui.engine.tri_depth(t, ground_n(g, pa[0u64], pa[1u64]) + 0.25, ground_n(g, pb[0u64], pb[1u64]) + 0.25, ground_n(g, pc[0u64], pc[1u64]) + 0.25)
+        }
+    }
+    for j in e1..g.out.len() { g.fx.push(g.out[j]) }
+    g.out.truncate(e1)
+}

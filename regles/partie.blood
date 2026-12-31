@@ -1,0 +1,86 @@
+// partie.blood - partie : messages, sons demandes, changement de decor, sauvegarde, recommencer.
+namespace zombies
+
+pub fn sfx(mut g: Game, id: u64) {
+    if g.snd.len() < 48u64 { g.snd.push(id) }
+}
+
+pub fn say(mut g: Game, s: str) {
+    g.note = s.clone()
+    g.note_t = 3.5
+}
+
+pub fn set_scene(mut g: Game, s: u64) {
+    if s >= g.maps.len() || s == g.scene { return }
+    for i in 0..g.towers.len() { g.coins = g.coins + t_paid(g.towers[i]) }
+    g.towers.clear()
+    g.shots.clear()
+    g.gore.clear()
+    g.parts.clear()
+    g.rings.clear()
+    g.sel = -1i64
+    g.pick = -1i64
+    let prev = g.scene
+    g.scene = s
+    let mb = g.maps[s].clone()
+    if !load_map(mut g, mb) {
+        g.scene = prev
+        let pb = g.maps[prev].clone()
+        load_map(mut g, pb)
+    }
+    flow(mut g)
+    preview(mut g)
+    g.hp = ABBEY_HP
+    g.levelup = 9.0
+    g.newscene = true
+    g.lvl_title = scene_name(s)
+    g.lvl_note = "Nouveau décor. Tes tours sont revendues au prix payé. Tu retrouves tous tes points de vie et deux minutes pour rebâtir."
+}
+
+pub fn save_bytes(n: u64) -> Vec<u8> {
+    let a = (n * 73u64 + 41u64) % 251u64
+    let b = (n * n * 29u64 + 17u64) % 241u64
+    [77u8, 77u8, a.to_u8(), b.to_u8(), (a ^ 167u64).to_u8(), ((a + b + 99u64) % 256u64).to_u8()]
+}
+
+pub fn save_read(b: Vec<u8>) -> u64 {
+    for n in 2..(SCENES + 1u64) {
+        if b == save_bytes(n) { return n }
+    }
+    1u64
+}
+
+pub fn start_on(mut g: Game, s: u64) {
+    if s >= g.opened { return }
+    set_scene(mut g, s)
+    restart(mut g)
+    g.menu = false
+}
+
+pub fn restart(mut g: Game) {
+    g.newscene = false
+    g.levelup = 0.0
+    g.unlock = 0.0
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        g.blocked[t.cy * N + t.cx] = 0u8
+    }
+    g.towers.clear()
+    g.zombies.clear()
+    g.gore.clear()
+    g.shots.clear()
+    g.parts.clear()
+    g.rings.clear()
+    g.queue.clear()
+    g.tide = HIGH
+    g.phase = PH_BUILD
+    g.pt = 0.0
+    g.wave = 0u64
+    g.coins = START_COINS
+    g.hp = ABBEY_HP
+    g.kills = 0u64
+    g.drowned = 0u64
+    g.sel = -1i64
+    g.pick = -1i64
+    preview(mut g)
+}

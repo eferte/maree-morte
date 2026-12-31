@@ -1,0 +1,30 @@
+// bruit.blood - bruit deterministe et lissage.
+namespace zombies
+
+pub fn smooth01(t: f32) -> f32 {
+    let x = std.f32.clamp(t, 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+pub fn hash01(ix: u64, iy: u64, seed: u64) -> f32 {
+    let k = ix + iy * 65536u64 + seed * 4294967296u64
+    (std.rand.splitmix_mix(k) % 65536u64).to_f32() / 65535.0
+}
+
+pub fn vnoise(x: f32, y: f32, seed: u64) -> f32 {
+    let fx = std.f32.floor(x)
+    let fy = std.f32.floor(y)
+    let ix = (fx + 4096.0).to_u64()
+    let iy = (fy + 4096.0).to_u64()
+    let tx = smooth01(x - fx)
+    let ty = smooth01(y - fy)
+    let a = hash01(ix, iy, seed)
+    let b = hash01(ix + 1u64, iy, seed)
+    let c = hash01(ix, iy + 1u64, seed)
+    let d = hash01(ix + 1u64, iy + 1u64, seed)
+    (a + (b - a) * tx) * (1.0 - ty) + (c + (d - c) * tx) * ty
+}
+
+pub fn fbm(x: f32, y: f32, seed: u64) -> f32 {
+    vnoise(x, y, seed) * 0.5 + vnoise(x * 2.13, y * 2.13, seed + 1u64) * 0.3 + vnoise(x * 4.7, y * 4.7, seed + 2u64) * 0.2
+}

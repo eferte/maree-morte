@@ -1,0 +1,230 @@
+// terrain.blood - terrain : hauteur, cases, emprise du batiment central, lecture d'une carte.
+namespace zombies
+
+pub fn dmesh(g: Game, kind: u64) -> u64 {
+    if g.scene == 0u64 { return kind + 4u64 }
+    let j: u64 = match kind { 0u64 => 0u64, 1u64 => 1u64, 3u64 => 2u64, 5u64 => 3u64, _ => 9u64 }
+    if j == 9u64 { return kind + 4u64 }
+    let m = M_SCENE + (g.scene - 1u64) * 4u64 + j
+    if m < g.meshes.len() && g.meshes[m].tris.len() > 0u64 { m } else { kind + 4u64 }
+}
+
+pub fn h_at(g: Game, x: f32, y: f32) -> f32 {
+    let fx = std.f32.clamp(x, 0.0, 55.999)
+    let fy = std.f32.clamp(y, 0.0, 55.999)
+    let ix = fx.to_u64()
+    let iy = fy.to_u64()
+    let tx = fx - ix.to_f32()
+    let ty = fy - iy.to_f32()
+    let i = iy * NV + ix
+    (g.hv[i] + (g.hv[i + 1u64] - g.hv[i]) * tx) * (1.0 - ty) + (g.hv[i + NV] + (g.hv[i + NV + 1u64] - g.hv[i + NV]) * tx) * ty
+}
+
+pub fn cell_of(x: f32, y: f32) -> u64 {
+    let cx = std.f32.clamp(x, 0.0, 55.999).to_u64()
+    let cy = std.f32.clamp(y, 0.0, 55.999).to_u64()
+    cy * N + cx
+}
+
+pub fn walkable(g: Game, c: u64, wade: f32) -> bool {
+    let b = g.blocked[c]
+    (b == 0u8 || b >= 3u8) && g.tide - g.hc[c] < wade
+}
+
+fn core_build(mut g: Game, x: f32, y: f32, sc: f32) {
+    g.core = []
+    g.cox = x - 12.0
+    g.coy = y - 12.0
+    let mi = dmesh(g, 0u64)
+    if mi >= g.meshes.len() || g.meshes[mi].nv == 0u64 { return }
+    let ins = Vec.filled<u8>(CG * CG, 0u8)
+    let top = CG.to_f32() - 1.0
+    for t in g.meshes[mi].tris {
+        let a = g.meshes[mi].verts[t.a]
+        let b = g.meshes[mi].verts[t.b]
+        let c = g.meshes[mi].verts[t.c]
+        if std.f32.max(a.z, std.f32.max(b.z, c.z)) * sc >= 0.6 {
+            let ax = (a.x * sc + 12.0) * 4.0
+            let ay = (a.y * sc + 12.0) * 4.0
+            let bx = (b.x * sc + 12.0) * 4.0
+            let by = (b.y * sc + 12.0) * 4.0
+            let cx = (c.x * sc + 12.0) * 4.0
+            let cy = (c.y * sc + 12.0) * 4.0
+            let x0 = std.f32.clamp(std.f32.floor(std.f32.min(ax, std.f32.min(bx, cx))), 0.0, top).to_u64()
+            let x1 = std.f32.clamp(std.f32.floor(std.f32.max(ax, std.f32.max(bx, cx))), 0.0, top).to_u64()
+            let y0 = std.f32.clamp(std.f32.floor(std.f32.min(ay, std.f32.min(by, cy))), 0.0, top).to_u64()
+            let y1 = std.f32.clamp(std.f32.floor(std.f32.max(ay, std.f32.max(by, cy))), 0.0, top).to_u64()
+            for iy in y0..(y1 + 1u64) {
+                for ix in x0..(x1 + 1u64) {
+                    let px = ix.to_f32() + 0.5
+                    let py = iy.to_f32() + 0.5
+                    let e0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+                    let e1 = (cx - bx) * (py - by) - (cy - by) * (px - bx)
+                    let e2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx)
+                    if (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0) { ins[iy * CG + ix] = 1u8 }
+                }
+            }
+        }
+    }
+    let r = 10i64
+    let n = CG.to_i64()
+    for iy in 0..CG {
+        for ix in 0..CG {
+            if ins[iy * CG + ix] == 1u8 {
+                g.core.push(-0.25)
+            } else {
+                let best = 99.0
+                for oy in (-r)..(r + 1i64) {
+                    for ox in (-r)..(r + 1i64) {
+                        let qx = ix.to_i64() + ox
+                        let qy = iy.to_i64() + oy
+                        if qx >= 0i64 && qy >= 0i64 && qx < n && qy < n && ins[qy.to_u64() * CG + qx.to_u64()] == 1u8 {
+                            let d = std.f32.hypot(ox.to_f32(), oy.to_f32()) * 0.25
+                            if d < best { best = d }
+                        }
+                    }
+                }
+                g.core.push(best)
+            }
+        }
+    }
+}
+
+pub fn core_d(g: Game, wx: f32, wy: f32) -> f32 {
+    if g.core.len() == 0u64 { return std.f32.hypot(wx - 28.0, wy - 28.0) - 3.6 }
+    let fx = (wx - g.cox) * 4.0 - 0.5
+    let fy = (wy - g.coy) * 4.0 - 0.5
+    if fx < 0.0 || fy < 0.0 || fx >= CG.to_f32() - 1.0 || fy >= CG.to_f32() - 1.0 { return 99.0 }
+    let ix = std.f32.floor(fx).to_u64()
+    let iy = std.f32.floor(fy).to_u64()
+    let tx = fx - std.f32.floor(fx)
+    let ty = fy - std.f32.floor(fy)
+    let i = iy * CG + ix
+    let top = g.core[i] * (1.0 - tx) + g.core[i + 1u64] * tx
+    let bot = g.core[i + CG] * (1.0 - tx) + g.core[i + CG + 1u64] * tx
+    top * (1.0 - ty) + bot * ty
+}
+
+fn mark(mut g: Game, x: f32, y: f32, rad: f32, v: u8) {
+    for cy in 0..N {
+        for cx in 0..N {
+            let dx = cx.to_f32() + 0.5 - x
+            let dy = cy.to_f32() + 0.5 - y
+            if dx * dx + dy * dy < rad * rad {
+                let c = cy * N + cx
+                if g.blocked[c] == 0u8 || v == 1u8 { g.blocked[c] = v }
+            }
+        }
+    }
+}
+
+pub fn load_map(mut g: Game, b: [u8]) -> bool {
+    if b.len() < 6u64 + NV * NV * 3u64 + 2u64 { return false }
+    g.hv.clear()
+    g.nz.clear()
+    g.hc.clear()
+    g.decor.clear()
+    g.wrecks.clear()
+    g.landings.clear()
+    g.fh.clear()
+    g.fbase.clear()
+    g.fslope.clear()
+    g.lit_rot = 99u64
+    let at = 6u64
+    for i in 0..(NV * NV) {
+        g.hv.push(i16_at(b, at) / 256.0)
+        at = at + 2u64
+    }
+    for i in 0..(NV * NV) {
+        g.nz.push(b[at].to_f32() / 255.0)
+        at = at + 1u64
+    }
+    for cy in 0..N {
+        for cx in 0..N {
+            let i = cy * NV + cx
+            g.hc.push((g.hv[i] + g.hv[i + 1u64] + g.hv[i + NV] + g.hv[i + NV + 1u64]) * 0.25)
+        }
+    }
+    g.top = g.hv[28u64 * NV + 28u64]
+    g.blocked = Vec.filled<u8>(N * N, 0u8)
+    g.dist = Vec.filled<u32>(N * N * 4u64, INF)
+    let n = u16_at(b, at)
+    at = at + 2u64
+    if b.len() < at + n * 7u64 { return false }
+    for i in 0..n {
+        let kind = b[at].to_u64()
+        let x = i16_at(b, at + 1u64) / 256.0
+        let y = i16_at(b, at + 3u64) / 256.0
+        let dir = (b[at + 5u64].to_u64() + 8u64) / 16u64 % 16u64 * 4u64
+        let sc = b[at + 6u64].to_f32() / 64.0
+        at = at + 7u64
+        let d = match kind {
+            0u64 => Decor { kind, x, y, dir: 0u64, sc: 0.7 },
+            1u64 => Decor { kind, x, y, dir: dir / 16u64 * 16u64, sc: 0.9 * sc },
+            7u64 => Decor { kind, x, y, dir, sc: 0.9 },
+            _ => Decor { kind, x, y, dir, sc: 0.85 * sc },
+        }
+        g.decor.push(d)
+        match kind {
+            0u64 => {
+                core_build(mut g, x, y, 0.7)
+                let shaped = g.core.len() > 0u64
+                if !shaped { mark(mut g, x, y, 3.6, 1u8) }
+                for cy in 0..N {
+                    for cx in 0..N {
+                        let dx = cx.to_f32() + 0.5 - x
+                        let dy = cy.to_f32() + 0.5 - y
+                        let c = cy * N + cx
+                        if shaped {
+                            let cd = core_d(g, cx.to_f32() + 0.5, cy.to_f32() + 0.5)
+                            if cd < 0.15 { g.blocked[c] = 1u8 } else if cd < 1.3 && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                        } else if std.f32.abs(dx) < 3.5 && dy > -4.2 && dy < 6.6 && g.blocked[c] == 0u8 {
+                            g.blocked[c] = 3u8
+                        }
+                    }
+                }
+            }
+            1u64 => {
+                mark(mut g, x, y, 1.6 * sc, 1u8)
+                let half = 1.6 * sc + 0.55
+                for cy in 0..N {
+                    for cx in 0..N {
+                        let c = cy * N + cx
+                        if std.f32.abs(cx.to_f32() + 0.5 - x) < half && std.f32.abs(cy.to_f32() + 0.5 - y) < half && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                    }
+                }
+            }
+            5u64 => mark(mut g, x, y, 0.5, 3u8),
+            6u64 => mark(mut g, x, y, 0.6 * sc, 1u8),
+            7u64 => {
+                mark(mut g, x, y, 1.8, 3u8)
+                g.wrecks.push(cell_of(x, y))
+            }
+            _ => mark(mut g, x, y, 0.5, 1u8),
+        }
+    }
+    for wi in 0..g.wrecks.len() {
+        let wc = g.wrecks[wi]
+        let wx = (wc % N).to_f32() + 0.5
+        let wy = (wc / N).to_f32() + 0.5
+        let dx = 28.0 - wx
+        let dy = 28.0 - wy
+        let len = std.f32.sqrt(dx * dx + dy * dy)
+        let found = false
+        for s in 0..60u64 {
+            if !found {
+                let r = 8.0 + s.to_f32() * 0.25
+                let x = wx + dx / len * r
+                let y = wy + dy / len * r
+                let c = cell_of(x, y)
+                if g.hc[c] > 4.7 {
+                    found = true
+                    g.landings.push(c)
+                    mark(mut g, x, y, 1.3, 3u8)
+                }
+            }
+        }
+    }
+    preview(mut g)
+    true
+}

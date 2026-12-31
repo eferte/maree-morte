@@ -1,5 +1,5 @@
 # build_vignettes.py - range les vignettes de terrain sous les arbres dans assets/arbres.png.
-# Sources : captures/vignettes/terrain<N>.jpg. Met TREE_ROWS a jour dans arbres.blood.
+# Sources : captures/vignettes/terrain<N>.jpg. Met TREE_ROWS a jour dans rendu/arbres.blood.
 import re
 from PIL import Image, ImageDraw
 
@@ -21,8 +21,8 @@ for s in range(N):
     atlas.putalpha(a)
 atlas.save("assets/arbres.png")
 rows = H / T
-b = open("arbres.blood", encoding="utf-8").read()
+b = open("rendu/arbres.blood", encoding="utf-8").read()
 b = re.sub(r"pub const TREE_ROWS: f32 = [0-9.]+", "pub const TREE_ROWS: f32 = %.1f" % rows, b)
 b = re.sub(r"\npub const VIG_[A-Z0-9]+: f32 = [0-9.]+", "", b)
 b = b.replace("pub const TREE_ROWS", "pub const VIG_U: f32 = %.6f\npub const VIG_V0: f32 = %.6f\npub const VIG_V: f32 = %.6f\npub const TREE_ROWS" % (VW / W, T * TREES / H, VH / H), 1)
-open("arbres.blood", "w", encoding="utf-8", newline="\n").write(b)
+open("rendu/arbres.blood", "w", encoding="utf-8", newline="\n").write(b)

@@ -1,0 +1,97 @@
+// tirs.blood - projectiles, particules, anneaux.
+namespace zombies
+
+pub fn burst(mut g: Game, x: f32, y: f32, z: f32, n: u64, r: f32, gg: f32, b: f32, size: f32) {
+    for i in 0..n {
+        if g.parts.len() < 700u64 {
+            let a = g.rng.range_f32(0.0, 6.283)
+            let sp = g.rng.range_f32(0.4, 2.2)
+            let k = g.rng.range_f32(0.75, 1.15)
+            g.parts.push(Part {
+                x, y, z, vx: std.f32.cos(a) * sp, vy: std.f32.sin(a) * sp, vz: g.rng.range_f32(1.0, 3.6),
+                life: 0.0, max: g.rng.range_f32(0.35, 0.8), size: size * g.rng.range_f32(0.6, 1.2), r: r * k, g: gg * k, b: b * k,
+            })
+        }
+    }
+}
+
+fn shots_tick(mut g: Game, dt: f32) {
+    let i = 0u64
+    while i < g.shots.len() {
+        let s: Shot = g.shots[i]
+        s.t = s.t + dt
+        if s.t >= s.dur {
+            if s.kind == 2u64 {
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    if z.state == Z_WALK && std.f32.hypot(z.x - s.tx, z.y - s.ty) < s.rad {
+                        g.zombies[j].burn = POIX_BURN_S
+                        g.zombies[j].burnd = s.dmg * POIX_BURN_K
+                        g.zombies[j].slow = POIX_SLOW
+                        hurt(mut g, j, s.dmg)
+                    }
+                }
+                sfx(mut g, 2u64)
+                burst(mut g, s.tx, s.ty, s.tz + 0.2, 14u64, 0.08, 0.07, 0.06, 0.45)
+                burst(mut g, s.tx, s.ty, s.tz + 0.3, 10u64, 1.0, 0.55, 0.12, 0.5)
+            }
+            if s.kind == 1u64 {
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    let d = std.f32.hypot(z.x - s.tx, z.y - s.ty)
+                    if d < s.rad { hurt(mut g, j, s.dmg * (1.0 - 0.45 * d / s.rad)) }
+                }
+                let wet = g.tide - s.tz > 0.05
+                sfx(mut g, if wet { 3u64 } else { 2u64 })
+                if wet {
+                    burst(mut g, s.tx, s.ty, g.tide, 16u64, 0.8, 0.92, 0.97, 0.4)
+                } else {
+                    burst(mut g, s.tx, s.ty, s.tz + 0.2, 16u64, 0.62, 0.5, 0.3, 0.4)
+                    burst(mut g, s.tx, s.ty, s.tz + 0.3, 6u64, 1.0, 0.6, 0.15, 0.45)
+                }
+            }
+            let last = g.shots.len() - 1u64
+            g.shots[i] = g.shots[last]
+            g.shots.truncate(last)
+        } else {
+            g.shots[i] = s
+            i = i + 1u64
+        }
+    }
+}
+
+fn parts_tick(mut g: Game, dt: f32) {
+    let i = 0u64
+    while i < g.parts.len() {
+        let p: Part = g.parts[i]
+        p.life = p.life + dt
+        p.x = p.x + p.vx * dt
+        p.y = p.y + p.vy * dt
+        p.z = p.z + p.vz * dt
+        p.vz = p.vz - 7.0 * dt
+        if p.life >= p.max {
+            let last = g.parts.len() - 1u64
+            g.parts[i] = g.parts[last]
+            g.parts.truncate(last)
+        } else {
+            g.parts[i] = p
+            i = i + 1u64
+        }
+    }
+    for c in 0..g.gore.len() {
+        if g.gore[c] > 0.0 { g.gore[c] = std.f32.max(0.0, g.gore[c] - dt * (if g.tide > g.hc[c] { 0.5 } else { 0.03 })) }
+    }
+    let j = 0u64
+    while j < g.rings.len() {
+        let r: Ring = g.rings[j]
+        r.t = r.t + dt
+        if r.t >= r.max {
+            let last = g.rings.len() - 1u64
+            g.rings[j] = g.rings[last]
+            g.rings.truncate(last)
+        } else {
+            g.rings[j] = r
+            j = j + 1u64
+        }
+    }
+}

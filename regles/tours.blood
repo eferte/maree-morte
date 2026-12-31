@@ -1,0 +1,297 @@
+// tours.blood - tours : ligne de tir, choix de la cible et tir de chaque arme.
+namespace zombies
+
+pub fn sight(g: Game, x: f32, y: f32, tx: f32, ty: f32) -> bool {
+    let dx = tx - x
+    let dy = ty - y
+    let l2 = dx * dx + dy * dy
+    if l2 < 0.01 { return true }
+    for i in 0..g.decor.len() {
+        let d = g.decor[i]
+        if d.kind <= 1u64 {
+            let r: f32 = if d.kind == 0u64 { 3.0 } else { 1.5 * d.sc }
+            let ox = d.x - x
+            let oy = d.y - y
+            if ox * ox + oy * oy > r * r && (d.x - tx) * (d.x - tx) + (d.y - ty) * (d.y - ty) > r * r {
+                let k = std.f32.clamp((ox * dx + oy * dy) / l2, 0.0, 1.0)
+                let px = ox - dx * k
+                let py = oy - dy * k
+                if px * px + py * py < r * r { return false }
+            }
+        }
+    }
+    true
+}
+
+fn tower_tick(mut g: Game, i: u64, dt: f32) {
+    let t: Tower = g.towers[i]
+    t.cd = std.f32.max(0.0, t.cd - dt)
+    t.anim = std.f32.max(0.0, t.anim - dt)
+    let x = t.cx.to_f32() + 0.5
+    let y = t.cy.to_f32() + 0.5
+    let th = g.hc[t.cy * N + t.cx]
+    let mult = t_mult(g) * t_up(t)
+    if t_active(t.kind) || t.kind == T_RELIQUAIRE || g.tide - th > 0.3 {
+        g.towers[i] = t
+        if t.kind == T_CLOCHE && t.cd <= 0.0 && g.tide - th <= 0.3 {
+            let r = t_reach(t)
+            let any = false
+            for j in 0..g.zombies.len() {
+                let z = g.zombies[j]
+                if z.state == Z_WALK && z.lure <= 0.0 && std.f32.hypot(z.x - x, z.y - y) < r { any = true }
+            }
+            if any { ring_bell(mut g, i) }
+        }
+        return
+    }
+    for r in 0..g.towers.len() {
+        let o = g.towers[r]
+        if relic_near(o, t.cx, t.cy) {
+            mult = mult * (RELIC_BOOST + RELIC_BOOST_UP * o.lvl.to_f32())
+        }
+    }
+    mult = std.f32.min(mult, t_mult(g) * t_up(t) * RELIC_CAP)
+    let base = t_reach(t)
+    if t.kind == T_HERSE {
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < 0.95 {
+                hurt(mut g, j, t_dmg(T_HERSE) * mult * dt)
+                sfx(mut g, 24u64)
+                if g.rng.range_f32(0.0, 1.0) < dt * 6.0 { burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 0.5, 2u64, 0.62, 0.04, 0.05, 0.2) }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_FILET {
+        if t.cd <= 0.0 {
+            let trig = false
+            for j in 0..g.zombies.len() {
+                let z = g.zombies[j]
+                if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < 1.2 { trig = true }
+            }
+            if trig {
+                t.cd = t_cd(T_FILET) * (1.0 - 0.2 * t.lvl.to_f32())
+                sfx(mut g, 17u64)
+                t.anim = 3.0
+                g.rings.push(Ring { x, y, t: 0.0, max: 0.6, rad: base })
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base { g.zombies[j].root = FILET_ROOT }
+                }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_CORNE {
+        if t.cd <= 0.0 {
+            let any = false
+            for j in 0..g.zombies.len() {
+                let z = g.zombies[j]
+                if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base { any = true }
+            }
+            if any {
+                t.cd = t_cd(T_CORNE)
+                t.anim = 1.2
+                sfx(mut g, 19u64)
+                g.shake = 0.15
+                g.rings.push(Ring { x, y, t: 0.0, max: 0.9, rad: base })
+                g.rings.push(Ring { x, y, t: -0.25, max: 0.9, rad: base })
+                for j in 0..g.zombies.len() {
+                    let z = g.zombies[j]
+                    if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base {
+                        g.zombies[j].root = std.f32.max(z.root, CORNE_ROOT)
+                        hurt(mut g, j, t_dmg(T_CORNE) * mult)
+                    }
+                }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_FEU {
+        let any = false
+        let ax: f32 = 0.0
+        let ay: f32 = 0.0
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < base && sight(g, x, y, z.x, z.y) {
+                g.zombies[j].burn = FEU_BURN_S
+                g.zombies[j].burnd = FEU_BURN_DMG * mult
+                any = true
+                ax = z.x
+                ay = z.y
+                hurt(mut g, j, t_dmg(T_FEU) * mult * dt)
+            }
+        }
+        if any {
+            t.aim = std.f32.atan2(ay - y, ax - x)
+            if t.cd <= 0.0 {
+                t.cd = 0.05
+                sfx(mut g, 16u64)
+                let d = g.rng.range_f32(0.3, 1.0)
+                if g.parts.len() < 700u64 {
+                    g.parts.push(Part {
+                        x: x + (ax - x) * d + g.rng.range_f32(-0.4, 0.4), y: y + (ay - y) * d + g.rng.range_f32(-0.4, 0.4), z: th + 2.0 * (1.0 - d) + 0.4,
+                        vx: 0.0, vy: 0.0, vz: 1.2, life: 0.0, max: 0.45, size: 0.3, r: 1.0, g: g.rng.range_f32(0.35, 0.75), b: 0.1,
+                    })
+                }
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    if t.kind == T_SALIERE {
+        let any = false
+        for j in 0..g.zombies.len() {
+            let z = g.zombies[j]
+            if z.state == Z_WALK {
+                let dx = z.x - x
+                let dy = z.y - y
+                if dx * dx + dy * dy < base * base {
+                    g.zombies[j].slow = 1.0
+                    any = true
+                    hurt(mut g, j, t_dmg(T_SALIERE) * mult * dt)
+                }
+            }
+        }
+        if any && t.cd <= 0.0 {
+            t.cd = 0.12
+            let a = g.rng.range_f32(0.0, 6.283)
+            let r = g.rng.range_f32(0.5, base)
+            if g.parts.len() < 700u64 {
+                g.parts.push(Part {
+                    x: x + std.f32.cos(a) * r, y: y + std.f32.sin(a) * r, z: th + 2.6, vx: 0.0, vy: 0.0, vz: -1.5,
+                    life: 0.0, max: 0.9, size: 0.16, r: 0.95, g: 0.95, b: 0.9,
+                })
+            }
+        }
+        g.towers[i] = t
+        return
+    }
+    let best: i64 = -1i64
+    let bestd: u32 = INF
+    for j in 0..g.zombies.len() {
+        let z = g.zombies[j]
+        if z.state == Z_WALK {
+            let dx = z.x - x
+            let dy = z.y - y
+            let zh = h_at(g, z.x, z.y)
+            let rng = std.f32.max(base * 0.6, base + 0.28 * (th - zh))
+            let d2 = dx * dx + dy * dy
+            let near = t_near2(t.kind)
+            if d2 < rng * rng && d2 >= near && (t_arc(t.kind) || sight(g, x, y, z.x, z.y)) {
+                let dd = std.num.min(g.dist[z.kind * N * N + cell_of(z.x, z.y)], INF - 1u32)
+                if dd < bestd {
+                    bestd = dd
+                    best = j.to_i64()
+                }
+            }
+        }
+    }
+    if best >= 0i64 {
+        let z = g.zombies[best.to_u64()]
+        t.aim = std.f32.atan2(z.y - y, z.x - x)
+        if t.kind == T_PHARE {
+            t.anim = 0.12
+            sfx(mut g, 23u64)
+            t.bx = z.x
+            t.by = z.y
+            t.bz = h_at(g, z.x, z.y) + 1.0
+            hurt(mut g, best.to_u64(), t_dmg(T_PHARE) * mult * dt)
+        } else if t.cd <= 0.0 {
+            let zh = h_at(g, z.x, z.y)
+            if t.kind == T_ORGUE {
+                t.cd = t_cd(T_ORGUE)
+                t.anim = 0.07
+                sfx(mut g, 22u64)
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.2, tx: z.x, ty: z.y, tz: zh + 1.0, t: 0.0, dur: 0.1, dmg: 0.0 })
+                hurt(mut g, best.to_u64(), t_dmg(T_ORGUE) * mult)
+            } else if t.kind == T_BALISTE {
+                t.cd = t_cd(T_BALISTE)
+                sfx(mut g, 21u64)
+                t.anim = 0.25
+                let dl = std.f32.max(0.1, std.f32.hypot(z.x - x, z.y - y))
+                let ux = (z.x - x) / dl
+                let uy = (z.y - y) / dl
+                let ex = x + ux * base * 1.15
+                let ey = y + uy * base * 1.15
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.4, tx: ex, ty: ey, tz: zh + 1.0, t: 0.0, dur: 0.22, dmg: 0.0 })
+                for j in 0..g.zombies.len() {
+                    let q = g.zombies[j]
+                    let along = (q.x - x) * ux + (q.y - y) * uy
+                    let side = std.f32.abs((q.x - x) * uy - (q.y - y) * ux)
+                    if along > 0.0 && along < base * 1.15 && side < 0.75 { hurt(mut g, j, t_dmg(T_BALISTE) * mult) }
+                }
+            } else if t.kind == T_HARPON {
+                t.cd = t_cd(T_HARPON)
+                t.anim = 0.25
+                sfx(mut g, 21u64)
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.4, tx: z.x, ty: z.y, tz: zh + 1.0, t: 0.0, dur: 0.3, dmg: 0.0 })
+                g.zombies[best.to_u64()].root = std.f32.max(z.root, HARPON_ROOT)
+                hurt(mut g, best.to_u64(), t_dmg(T_HARPON) * mult)
+            } else if t.kind == T_POIX {
+                t.cd = t_cd(T_POIX)
+                t.anim = 0.25
+                sfx(mut g, 20u64)
+                let px = z.x + std.f32.cos(z.head) * z_speed(z.kind) * 0.7
+                let py = z.y + std.f32.sin(z.head) * z_speed(z.kind) * 0.7
+                let d = std.f32.hypot(px - x, py - y)
+                g.shots.push(Shot { kind: 2u64, sx: x, sy: y, sz: th + 2.4, tx: px, ty: py, tz: h_at(g, px, py), t: 0.0, dur: 0.5 + d * 0.07, dmg: t_dmg(T_POIX) * mult, rad: t_splash(T_POIX) })
+            } else if t.kind == T_ELME {
+                t.cd = t_cd(T_ELME)
+                t.anim = 0.3
+                sfx(mut g, 23u64)
+                let cur = best.to_u64()
+                let fx = x
+                let fy = y
+                let fz = th + 4.6
+                let dmg = t_dmg(T_ELME) * mult
+                let seen: Vec<u64> = []
+                for hop in 0..ELME_HOPS {
+                    let q = g.zombies[cur]
+                    let qz = h_at(g, q.x, q.y) + 1.0
+                    g.shots.push(Shot { kind: 3u64, sx: fx, sy: fy, sz: fz, tx: q.x, ty: q.y, tz: qz, t: -0.07 * hop.to_f32(), dur: 0.42, dmg: 0.0, rad: (hop + t.cx).to_f32() })
+                    burst(mut g, q.x, q.y, qz, 6u64, 0.6, 0.85, 1.0, 0.3)
+                    hurt(mut g, cur, dmg)
+                    seen.push(cur)
+                    fx = q.x
+                    fy = q.y
+                    fz = qz
+                    dmg = dmg * ELME_FALLOFF
+                    let nxt: i64 = -1i64
+                    let nd: f32 = ELME_JUMP
+                    for j in 0..g.zombies.len() {
+                        let o = g.zombies[j]
+                        let dd = std.f32.hypot(o.x - fx, o.y - fy)
+                        if o.state == Z_WALK && dd < nd && !seen.contains(j) {
+                            nd = dd
+                            nxt = j.to_i64()
+                        }
+                    }
+                    if nxt < 0i64 { break }
+                    cur = nxt.to_u64()
+                }
+            } else if t.kind == T_ARBALETE {
+                t.cd = t_cd(T_ARBALETE)
+                sfx(mut g, 0u64)
+                g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.6, tx: z.x, ty: z.y, tz: zh + 1.2, t: 0.0, dur: 0.14, dmg: 0.0 })
+                hurt(mut g, best.to_u64(), t_dmg(T_ARBALETE) * mult * (if z.kind == 3u64 { ARBALETE_VS_SCAPH } else { 1.0 }))
+            } else {
+                let treb = t.kind == T_TREBUCHET
+                sfx(mut g, if treb { 20u64 } else { 1u64 })
+                t.cd = t_cd(t.kind)
+                t.anim = 0.25
+                let lead = if treb { 1.1 } else { 0.5 }
+                let px = z.x + std.f32.cos(z.head) * z_speed(z.kind) * lead
+                let py = z.y + std.f32.sin(z.head) * z_speed(z.kind) * lead
+                let d = std.f32.hypot(px - x, py - y)
+                g.shots.push(Shot { kind: 1u64, sx: x, sy: y, sz: th + 2.2, tx: px, ty: py, tz: h_at(g, px, py), t: 0.0, dur: 0.45 + d * (if treb { 0.09 } else { 0.06 }), dmg: t_dmg(t.kind) * mult, rad: t_splash(t.kind) })
+                burst(mut g, x + std.f32.cos(t.aim) * 0.8, y + std.f32.sin(t.aim) * 0.8, th + 2.2, 5u64, 0.8, 0.8, 0.8, 0.3)
+            }
+        }
+    }
+    g.towers[i] = t
+}

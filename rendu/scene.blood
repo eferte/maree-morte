@@ -1,0 +1,455 @@
+// scene.blood - scene : sol, eau, tri du peintre, appel des objets (render).
+namespace zombies
+
+fn okw(okm: Vec<bool>, fx: u64, fy: u64) -> f32 {
+    let u = std.f32.max(0.0, fx.to_f32() / FSF - 0.5)
+    let v = std.f32.max(0.0, fy.to_f32() / FSF - 0.5)
+    let i = std.num.min(u.to_u64(), N - 2u64)
+    let j = std.num.min(v.to_u64(), N - 2u64)
+    let a = std.f32.min(1.0, u - i.to_f32())
+    let b = std.f32.min(1.0, v - j.to_f32())
+    let k00: f32 = if okm[j * N + i] { 1.0 } else { 0.0 }
+    let k10: f32 = if okm[j * N + i + 1u64] { 1.0 } else { 0.0 }
+    let k01: f32 = if okm[(j + 1u64) * N + i] { 1.0 } else { 0.0 }
+    let k11: f32 = if okm[(j + 1u64) * N + i + 1u64] { 1.0 } else { 0.0 }
+    let w = (k00 * (1.0 - a) + k10 * a) * (1.0 - b) + (k01 * (1.0 - a) + k11 * a) * b
+    w * w * (3.0 - 2.0 * w)
+}
+
+fn grow(d: f32) -> f32 { 0.0 }
+
+fn in_front(bu1: Vec<f32>, bv1: Vec<f32>, bw0: Vec<f32>, bw1: Vec<f32>, bkey: Vec<f32>, u: f32, v: f32, key: f32) -> f32 {
+    let k = key
+    for i in 0..bkey.len() {
+        let w = u - v
+        if (u > bu1[i] || v > bv1[i]) && w > bw0[i] - 6.0 && w < bw1[i] + 6.0 && k < bkey[i] {
+            k = bkey[i] + 100.0 + u + v
+        }
+    }
+    k
+}
+
+fn pack_tint(r: f32, gg: f32, b: f32, w: f32) -> u32 {
+    let qr = std.f32.clamp(r * 170.0, 0.0, 255.0).to_u32()
+    let qg = std.f32.clamp(gg * 170.0, 0.0, 255.0).to_u32()
+    let qb = std.f32.clamp(b * 170.0, 0.0, 255.0).to_u32()
+    qr + qg * 256u32 + qb * 65536u32 + std.f32.clamp(w * 255.0, 0.0, 255.0).to_u32() * 16777216u32
+}
+
+fn wtri(mut out: Vec<ui.engine.TriInst>, tex: bool, w: u32, px: Vec<f32>, wy: Vec<f32>, wc: Vec<ui.Color>, dep: Vec<f32>, wn: Vec<f32>, a: u64, b: u64, c: u64) {
+    if tex {
+        let k = 1.0 / FN.to_f32()
+        out.push(ui.engine.tri_water(px[a], wy[a], px[b], wy[b], px[c], wy[c], (a % FV).to_f32() * k, (a / FV).to_f32() * k, dep[a], (b % FV).to_f32() * k, (b / FV).to_f32() * k, dep[b], (c % FV).to_f32() * k, (c / FV).to_f32() * k, dep[c], w, wn[a], wn[b], wn[c]))
+    } else {
+        out.push(ui.engine.tri_inst(px[a], wy[a], px[b], wy[b], px[c], wy[c], wc[a], wc[b], wc[c], 1.0, ui.engine.NO_CLIP, FL))
+    }
+}
+
+fn gtri(mut out: Vec<ui.engine.TriInst>, tex: bool, tint: u32, px: Vec<f32>, py: Vec<f32>, tc: Vec<ui.Color>, lt: Vec<f32>, nn: Vec<f32>, a: u64, b: u64, c: u64) {
+    if tex {
+        let k = 1.0 / FN.to_f32()
+        out.push(ui.engine.tri_tex(px[a], py[a], px[b], py[b], px[c], py[c], (a % FV).to_f32() * k, (a / FV).to_f32() * k, lt[a], (b % FV).to_f32() * k, (b / FV).to_f32() * k, lt[b], (c % FV).to_f32() * k, (c / FV).to_f32() * k, lt[c], tint, nn[a], nn[b], nn[c]))
+    } else {
+        out.push(ui.engine.tri_inst(px[a], py[a], px[b], py[b], px[c], py[c], tc[a], tc[b], tc[c], 1.0, ui.engine.NO_CLIP, FL))
+    }
+}
+
+pub fn render(mut g: Game) {
+    g.out.clear()
+    g.fx.clear()
+    if !g.loaded { return }
+    relight(mut g)
+    let zoom = g.zoom
+    let shake = if g.shake > 0.0 { std.f32.sin(g.time * 70.0) * g.shake * 8.0 } else { 0.0 }
+    g.camx = (g.w + SIDE) * 0.5 + g.panx + shake
+    g.camy = g.h * 0.5 + g.pany - 56.0 * g.ky * zoom + 6.0 * g.kz * zoom
+    let dusk = smooth01((HIGH - g.tide) / 3.4)
+    let tr = 1.0 - 0.30 * dusk
+    let tg = 1.0 - 0.20 * dusk
+    let tb = 1.0 - 0.02 * dusk
+    let deep = ui.Color.from_rgb(0x1b4a66u32, 1.0)
+    let shal = ui.Color.from_rgb(0x74c2b4u32, 1.0)
+    let bgr = deep.r * 0.95
+    let bgg = deep.g * 0.95
+    let bgb = deep.b * 0.95
+    let bgc = rgba(bgr * tr, bgg * tg, bgb * tb, 1.0)
+    rect(mut g.out, 0.0, 0.0, g.w, g.h, bgc)
+    if g.soltex {
+        for j in 0..g.out.len() { g.out[j] = ui.engine.tri_depth(g.out[j], -299.0, -299.0, -299.0) }
+    }
+
+    if g.soltex {
+        let wpk0 = ((g.time - std.f32.floor(g.time / 4096.0) * 4096.0) * 4096.0).to_u32() + std.f32.clamp(dusk * 255.0, 0.0, 255.0).to_u32() * 16777216u32
+        let (x0, y0) = scr(g, -400.0, -400.0, g.tide)
+        let (x1, y1) = scr(g, 456.0, -400.0, g.tide)
+        let (x2, y2) = scr(g, 456.0, 456.0, g.tide)
+        let (x3, y3) = scr(g, -400.0, 456.0, g.tide)
+        let lo = -400.0 / 56.0
+        let hi = 456.0 / 56.0
+        g.out.push(ui.engine.tri_water(x0, y0, x1, y1, x2, y2, lo, lo, 6.0, hi, lo, 6.0, hi, hi, 6.0, wpk0, -240.0, -240.0, -240.0))
+        g.out.push(ui.engine.tri_water(x0, y0, x2, y2, x3, y3, lo, lo, 6.0, hi, hi, 6.0, lo, hi, 6.0, wpk0, -240.0, -240.0, -240.0))
+    }
+
+    let nfv = FV * FV
+    let px: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let py: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let wy: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let dep: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let tc: Vec<ui.Color> = Vec.with_capacity<ui.Color>(nfv)
+    let wc: Vec<ui.Color> = Vec.with_capacity<ui.Color>(nfv)
+    let lt: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let nn: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let wn: Vec<f32> = Vec.with_capacity<f32>(nfv)
+    let tex = g.soltex
+    let tint = pack_tint(tr, tg, tb, g.wither)
+    let wpk = ((g.time - std.f32.floor(g.time / 4096.0) * 4096.0) * 4096.0).to_u32() + std.f32.clamp(dusk * 255.0, 0.0, 255.0).to_u32() * 16777216u32
+    let tm = g.time
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let i = fy * FV + fx
+            let x = fx.to_f32() / FSF
+            let y = fy.to_f32() / FSF
+            let h = g.fh[i]
+            let (sx, sy) = scr(g, x, y, h)
+            let rough = g.tide - h
+            let n = if !tex && rough > -0.4 && (rough < 0.9 || (fx % 2u64 == 0u64 && fy % 2u64 == 0u64)) { vnoise(x * 0.42 + tm * 0.22, y * 0.42 + tm * 0.1, 31u64) * vnoise(x * 0.95 - tm * 0.17, y * 0.95 + tm * 0.26, 37u64) } else { 0.25 }
+            let wl = g.tide + 0.1 * (n - 0.25)
+            let d = wl - h
+            px.push(sx)
+            py.push(sy)
+            wy.push(sy - d * g.kz * zoom)
+            if tex {
+                nn.push(nof(g, sy, h))
+                wn.push(nof(g, sy - d * g.kz * zoom, wl) + 0.1)
+            }
+            dep.push(d)
+            let wetk = 1.0 - 0.3 * smooth01((d + 0.35) / 0.35)
+            let b = g.fbase[i]
+            let l = g.flit[i] * wetk
+            let kw = g.wither * std.f32.clamp((b.y - b.x) * 6.0, 0.0, 1.0)
+            let grey = (b.x + b.y + b.z) * 0.36
+            let br = (b.x + (grey - b.x) * 0.7 * kw) * (1.0 - 0.22 * kw)
+            let bg = (b.y + (grey - b.y) * 0.7 * kw) * (1.0 - 0.22 * kw)
+            let bb = (b.z + (grey - b.z) * 0.7 * kw) * (1.0 - 0.22 * kw)
+            tc.push(rgba(br * l * tr, bg * l * tg, bb * l * tb, 1.0))
+            lt.push(l)
+            if d > 0.0 {
+                let kd = smooth01(d / 2.4)
+                let sp = 0.9 + 0.42 * n
+                let a = std.f32.min(0.96, 0.32 + d * 0.40) * smooth01(d / 0.16)
+                let fn2 = if d < 0.3 { vnoise(x * 1.9 + tm * 0.4, y * 1.9 - tm * 0.3, 41u64) } else { 0.0 }
+                let foam = std.f32.max(0.0, 1.0 - d / 0.3) * smooth01(d / 0.04) * (0.35 + 0.9 * fn2)
+                let r = (shal.r + (deep.r - shal.r) * kd) * sp
+                let gg = (shal.g + (deep.g - shal.g) * kd) * sp
+                let bb = (shal.b + (deep.b - shal.b) * kd) * sp
+                let edge = std.f32.min(std.f32.min(x, y), std.f32.min(56.0 - x, 56.0 - y))
+                let ke = smooth01(edge / 5.0)
+                let fr = r + (0.9 - r) * foam * 0.8
+                let fg = gg + (0.95 - gg) * foam * 0.8
+                let fb = bb + (0.95 - bb) * foam * 0.8
+                let aa = std.f32.max(a, foam * 0.55)
+                wc.push(rgba((bgr + (fr - bgr) * ke) * tr, (bgg + (fg - bgg) * ke) * tg, (bgb + (fb - bgb) * ke) * tb, aa + (1.0 - aa) * (1.0 - ke)))
+            } else {
+                wc.push(rgba(shal.r * tr, shal.g * tg, shal.b * tb, 0.0))
+            }
+        }
+    }
+
+    let keys: Vec<f32> = []
+    let typ: Vec<u64> = []
+    let idx: Vec<u64> = []
+    let maxd = (2u64 * FN - 2u64).to_f32()
+    let bu1: Vec<f32> = []
+    let bv1: Vec<f32> = []
+    let bw0: Vec<f32> = []
+    let bw1: Vec<f32> = []
+    let bkey: Vec<f32> = []
+    for i in 0..g.decor.len() {
+        let d = g.decor[i]
+        let (u, v) = view_uv(g, d.x, d.y)
+        if d.kind <= 1u64 {
+            let (hx0, hx1, hy0, hy1): (f32, f32, f32, f32) = if d.kind == 0u64 {
+                (2.75, 2.75, 3.45, 5.85)
+            } else if (d.dir / 16u64) % 2u64 == 1u64 {
+                (2.25 * d.sc, 2.25 * d.sc, 1.85 * d.sc, 1.85 * d.sc)
+            } else {
+                (1.85 * d.sc, 1.85 * d.sc, 2.25 * d.sc, 2.25 * d.sc)
+            }
+            let (ua, va) = view_uv(g, d.x - hx0, d.y - hy0)
+            let (ub, vb) = view_uv(g, d.x + hx1, d.y + hy1)
+            let u0 = std.f32.min(ua, ub)
+            let u1 = std.f32.max(ua, ub)
+            let v0 = std.f32.min(va, vb)
+            let v1 = std.f32.max(va, vb)
+            let dg = std.f32.clamp(std.f32.floor(u1 * FSF) + std.f32.floor(v1 * FSF), 0.0, maxd)
+            let key = dg * 1000.0 + 400.0
+            bu1.push(u1)
+            bv1.push(v1)
+            bw0.push(u0 - v1)
+            bw1.push(u1 - v0)
+            bkey.push(key)
+            keys.push(key)
+        } else {
+            let rad: f32 = match d.kind { 6u64 => 0.6, 7u64 => 1.6, _ => 0.3 }
+            let dg = std.f32.clamp(std.f32.floor((u + rad) * FSF) + std.f32.floor((v + rad) * FSF), 0.0, maxd)
+            keys.push(dg * 1000.0 + u + v)
+        }
+        typ.push(0u64)
+        idx.push(i)
+    }
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        let (u, v) = view_uv(g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5)
+        let dg = std.f32.clamp(std.f32.floor((u + 0.5) * FSF) + std.f32.floor((v + 0.5) * FSF), 0.0, maxd)
+        keys.push(in_front(bu1, bv1, bw0, bw1, bkey, u, v, dg * 1000.0 + u + v))
+        typ.push(1u64)
+        idx.push(i)
+    }
+    for i in 0..g.zombies.len() {
+        let z = g.zombies[i]
+        let (u, v) = view_uv(g, z.x, z.y)
+        let dg = std.f32.clamp(std.f32.floor((u + 0.3) * FSF) + std.f32.floor((v + 0.3) * FSF), 0.0, maxd)
+        keys.push(in_front(bu1, bv1, bw0, bw1, bkey, u, v, dg * 1000.0 + u + v))
+        typ.push(2u64)
+        idx.push(i)
+    }
+    let ord = sort_order(keys)
+    let at = 0u64
+    let showok = g.pick >= 0i64 && g.phase != PH_LOST
+    let okm: Vec<bool> = []
+    if showok {
+        for c in 0..(N * N) { okm.push(can_build(g, g.pick.to_u64(), c)) }
+    }
+    let near: f32 = 99.0
+    for i in 0..g.zombies.len() {
+        near = std.f32.min(near, std.f32.hypot(g.zombies[i].x - 28.0, g.zombies[i].y - 28.0))
+    }
+    let alarm = std.f32.clamp((10.0 - near) / 5.0, 0.0, 1.0)
+    let thc = rgba(1.0, 0.16, 0.1, 0.42 + alarm * (0.3 + 0.2 * std.f32.sin(g.time * 9.0)))
+    let hasgore = g.gore.len() >= N * N
+    let okc = rgba(0.3, 1.0, 0.42, 0.3 + 0.08 * std.f32.sin(g.time * 3.0))
+
+    let mrg = 3.0 * zoom
+    let nb = FN / 2u64
+    let sea: Vec<bool> = Vec.with_capacity<bool>(nb * nb)
+    for by in 0..nb {
+        for bx in 0..nb {
+            let lowest: f32 = 99.0
+            for qy in 0..3u64 {
+                for qx in 0..3u64 { lowest = std.f32.min(lowest, dep[(by * 2u64 + qy) * FV + bx * 2u64 + qx]) }
+            }
+            sea.push(lowest > 0.5)
+        }
+    }
+    for dgi in 0..(2u64 * FN - 1u64) {
+        let lo = if dgi >= FN { dgi - (FN - 1u64) } else { 0u64 }
+        let hi = if dgi < FN { dgi } else { FN - 1u64 }
+        for cu in lo..(hi + 1u64) {
+            let cv = dgi - cu
+            let (fx, fy) = match g.rot {
+                0u64 => (cu, cv),
+                1u64 => (FN - 1u64 - cv, cu),
+                2u64 => (FN - 1u64 - cu, FN - 1u64 - cv),
+                _ => (cv, FN - 1u64 - cu),
+            }
+            let i00 = fy * FV + fx
+            let i10 = i00 + 1u64
+            let i01 = i00 + FV
+            let i11 = i01 + 1u64
+            let coarse = sea[(fy / 2u64) * nb + fx / 2u64]
+            let first = cu % 2u64 == 0u64 && cv % 2u64 == 0u64
+            let last = cu % 2u64 == 1u64 && cv % 2u64 == 1u64
+            if (coarse || tex) && (first || last) {
+                let j00 = (fy / 2u64) * 2u64 * FV + (fx / 2u64) * 2u64
+                let j10 = j00 + 2u64
+                let j01 = j00 + 2u64 * FV
+                let j11 = j01 + 2u64
+                if px[j00] > -mrg && px[j00] < g.w + mrg && wy[j00] > -mrg && wy[j00] < g.h + mrg + 14.0 * g.kz * zoom {
+                    if first && std.f32.min(std.f32.min(dep[j00], dep[j10]), std.f32.min(dep[j01], dep[j11])) < (if coarse { 1.7 } else { 2.6 }) {
+                        let l9: f32 = 99.0
+                        let h9: f32 = -99.0
+                        for qy in 0..3u64 {
+                            for qx in 0..3u64 {
+                                let dq = dep[j00 + qy * FV + qx]
+                                l9 = std.f32.min(l9, dq)
+                                h9 = std.f32.max(h9, dq)
+                            }
+                        }
+                        if tex && l9 < 0.9 && h9 > -0.9 {
+                            for qy in 0..2u64 {
+                                for qx in 0..2u64 {
+                                    let k00 = j00 + qy * FV + qx
+                                    gtri(mut g.out, tex, tint, px, py, tc, lt, nn, k00, k00 + 1u64, k00 + FV + 1u64)
+                                    gtri(mut g.out, tex, tint, px, py, tc, lt, nn, k00, k00 + FV + 1u64, k00 + FV)
+                                }
+                            }
+                        } else {
+                            gtri(mut g.out, tex, tint, px, py, tc, lt, nn, j00, j10, j11)
+                            gtri(mut g.out, tex, tint, px, py, tc, lt, nn, j00, j11, j01)
+                        }
+                    }
+                    if last && coarse && !tex {
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j10, j11)
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j11, j01)
+                    }
+                }
+            }
+            let sx = px[i00]
+            if !coarse && sx > -mrg && sx < g.w + mrg {
+                let dmin = std.f32.min(std.f32.min(dep[i00], dep[i10]), std.f32.min(dep[i01], dep[i11]))
+                let dmax = std.f32.max(std.f32.max(dep[i00], dep[i10]), std.f32.max(dep[i01], dep[i11]))
+                let sy = py[i00]
+                if dmin < 2.6 && sy > -mrg && sy < g.h + mrg {
+                    let mx = (px[i00] + px[i10] + px[i11] + px[i01]) * 0.25
+                    let my = (py[i00] + py[i10] + py[i11] + py[i01]) * 0.25
+                    let ax = px[i00] + grow(px[i00] - mx)
+                    let ay = py[i00] + grow(py[i00] - my)
+                    let bx = px[i10] + grow(px[i10] - mx)
+                    let by = py[i10] + grow(py[i10] - my)
+                    let cx = px[i11] + grow(px[i11] - mx)
+                    let cy = py[i11] + grow(py[i11] - my)
+                    let dx = px[i01] + grow(px[i01] - mx)
+                    let dy = py[i01] + grow(py[i01] - my)
+                    if !tex {
+                        g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, tc[i00], tc[i10], tc[i11], 1.0, ui.engine.NO_CLIP, FL))
+                        g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, tc[i00], tc[i11], tc[i01], 1.0, ui.engine.NO_CLIP, FL))
+                    }
+                    let o0 = g.out.len()
+                    if hasgore {
+                        let go = g.gore[(fy / FS) * N + fx / FS]
+                        if go > 0.03 {
+                            let gcol = rgba(0.4, 0.02, 0.03, std.f32.min(0.72, go))
+                            g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, gcol, gcol, gcol, 1.0, ui.engine.NO_CLIP, FL))
+                            g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, gcol, gcol, gcol, 1.0, ui.engine.NO_CLIP, FL))
+                        }
+                    }
+                    let gd = core_d(g, (fx.to_f32() + 0.5) / FSF, (fy.to_f32() + 0.5) / FSF)
+                    if gd >= 0.5 && gd < 0.9 {
+                        g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, thc, thc, thc, 1.0, ui.engine.NO_CLIP, FL))
+                        g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, thc, thc, thc, 1.0, ui.engine.NO_CLIP, FL))
+                    }
+                    if showok {
+                        let w00 = okw(okm, fx, fy)
+                        let w10 = okw(okm, fx + 1u64, fy)
+                        let w11 = okw(okm, fx + 1u64, fy + 1u64)
+                        let w01 = okw(okm, fx, fy + 1u64)
+                        if w00 + w10 + w11 + w01 > 0.01 {
+                            let c00 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w00 }
+                            let c10 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w10 }
+                            let c11 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w11 }
+                            let c01 = ui.Color { r: okc.r, g: okc.g, b: okc.b, a: okc.a * w01 }
+                            g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, c00, c10, c11, 1.0, ui.engine.NO_CLIP, FL))
+                            g.out.push(ui.engine.tri_inst(ax, ay, cx, cy, dx, dy, c00, c11, c01, 1.0, ui.engine.NO_CLIP, FL))
+                        }
+                    }
+                    if tex {
+                        for j in o0..g.out.len() {
+                            g.out[j] = if (j - o0) % 2u64 == 0u64 { ui.engine.tri_depth(g.out[j], nn[i00] + 0.08, nn[i10] + 0.08, nn[i11] + 0.08) } else { ui.engine.tri_depth(g.out[j], nn[i00] + 0.08, nn[i11] + 0.08, nn[i01] + 0.08) }
+                        }
+                    }
+                }
+                let sw = wy[i00]
+                if !tex && dmax > 0.0 && sw > -mrg && sw < g.h + mrg {
+                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i10, i11)
+                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i11, i01)
+                }
+            }
+        }
+        let lim = (dgi + 1u64).to_f32() * 1000.0
+        let go = true
+        while go && at < ord.len() {
+            let j = ord[at]
+            if !tex && keys[j] < lim {
+                draw_obj(mut g, typ[j], idx[j], tr, tg, tb)
+                at = at + 1u64
+            } else {
+                go = false
+            }
+        }
+    }
+    if tex {
+        for j in ord { draw_obj(mut g, typ[j], idx[j], tr, tg, tb) }
+        let wm = mrg + 4.0 * zoom
+        for by in 0..nb {
+            for bx in 0..nb {
+                let j00 = by * 2u64 * FV + bx * 2u64
+                if px[j00] > -wm && px[j00] < g.w + wm && wy[j00] > -wm && wy[j00] < g.h + wm {
+                    let lo: f32 = 99.0
+                    let hi: f32 = -99.0
+                    for qy in 0..3u64 {
+                        for qx in 0..3u64 {
+                            let d = dep[j00 + qy * FV + qx]
+                            lo = std.f32.min(lo, d)
+                            hi = std.f32.max(hi, d)
+                        }
+                    }
+                    if hi > 0.0 && lo > 1.0 {
+                        let j11 = j00 + 2u64 * FV + 2u64
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j00 + 2u64, j11)
+                        wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, j00, j11, j00 + 2u64 * FV)
+                    } else if hi > 0.0 {
+                        for qy in 0..2u64 {
+                            for qx in 0..2u64 {
+                                let i00 = j00 + qy * FV + qx
+                                let i11 = i00 + FV + 1u64
+                                if std.f32.max(std.f32.max(dep[i00], dep[i00 + 1u64]), std.f32.max(dep[i00 + FV], dep[i11])) > 0.0 {
+                                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i00 + 1u64, i11)
+                                    wtri(mut g.out, tex, wpk, px, wy, wc, dep, wn, i00, i11, i00 + FV)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let ring: Vec<f32> = [-60.0, -60.0, 116.0, 0.0, -60.0, 56.0, 116.0, 116.0, -60.0, 0.0, 0.0, 56.0, 56.0, 0.0, 116.0, 56.0]
+        for q in 0..4u64 {
+            let ax = ring[q * 4u64]
+            let ay = ring[q * 4u64 + 1u64]
+            let bx = ring[q * 4u64 + 2u64]
+            let by = ring[q * 4u64 + 3u64]
+            let (x0, y0) = scr(g, ax, ay, g.tide)
+            let (x1, y1) = scr(g, bx, ay, g.tide)
+            let (x2, y2) = scr(g, bx, by, g.tide)
+            let (x3, y3) = scr(g, ax, by, g.tide)
+            let n0 = nof(g, y0, g.tide) + 0.1
+            let n1 = nof(g, y1, g.tide) + 0.1
+            let n2 = nof(g, y2, g.tide) + 0.1
+            let n3 = nof(g, y3, g.tide) + 0.1
+            g.out.push(ui.engine.tri_water(x0, y0, x1, y1, x2, y2, ax / 56.0, ay / 56.0, 6.0, bx / 56.0, ay / 56.0, 6.0, bx / 56.0, by / 56.0, 6.0, wpk, n0, n1, n2))
+            g.out.push(ui.engine.tri_water(x0, y0, x2, y2, x3, y3, ax / 56.0, ay / 56.0, 6.0, bx / 56.0, by / 56.0, 6.0, ax / 56.0, by / 56.0, 6.0, wpk, n0, n2, n3))
+        }
+        for j in 0..g.fx.len() { g.out.push(g.fx[j]) }
+    }
+    let drop = 9.0 * g.kz * zoom
+    let skirt = if tex { 0u64 } else { FN }
+    for k in 0..skirt {
+        for side in 0..2u64 {
+            let (au, av, bu, bv) = if side == 0u64 { (FN, k, FN, k + 1u64) } else { (k, FN, k + 1u64, FN) }
+            let (ax, ay) = match g.rot { 0u64 => (au, av), 1u64 => (FN - av, au), 2u64 => (FN - au, FN - av), _ => (av, FN - au) }
+            let (bx, by) = match g.rot { 0u64 => (bu, bv), 1u64 => (FN - bv, bu), 2u64 => (FN - bu, FN - bv), _ => (bv, FN - bu) }
+            let ia = ay * FV + ax
+            let ib = by * FV + bx
+            quad(mut g.out, px[ia], wy[ia] - 0.5, px[ib], wy[ib] - 0.5, px[ib], wy[ib] + drop, px[ia], wy[ia] + drop, bgc)
+        }
+    }
+    overlays(mut g, tr, tg, tb)
+    if g.soltex && (g.menu || g.unlock > 0.0) {
+        let kept = 0u64
+        for j in 0..g.out.len() {
+            if ui.engine.tri_has_depth(g.out[j]) {
+                g.out[kept] = g.out[j]
+                kept = kept + 1u64
+            }
+        }
+        g.out.truncate(kept)
+    }
+    g.ntris = g.out.len()
+    if g.thumbs.len() < KINDS {
+        for k in 0..KINDS { g.thumbs.push([]) }
+    }
+    for k in 0..KINDS {
+        let th = thumb(mut g, k)
+        g.thumbs[k] = move th
+    }
+}

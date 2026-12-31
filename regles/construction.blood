@@ -1,0 +1,122 @@
+// construction.blood - construction : poser, ameliorer, vendre une tour, sonner la cloche.
+namespace zombies
+
+pub fn tower_at(g: Game, cx: u64, cy: u64) -> i64 {
+    let r: i64 = -1i64
+    for i in 0..g.towers.len() {
+        if g.towers[i].cx == cx && g.towers[i].cy == cy { r = i.to_i64() }
+    }
+    r
+}
+
+pub fn can_build(g: Game, kind: u64, c: u64) -> bool {
+    if g.blocked[c] != 0u8 { return false }
+    if g.tide - g.hc[c] > 0.02 { return false }
+    if !t_low(kind) && g.hc[c] < HIGH + 0.1 { return false }
+    true
+}
+
+pub fn why_not(g: Game, kind: u64, c: u64) -> str {
+    let b = g.blocked[c]
+    if b == 2u8 || b == 4u8 { return "Case déjà occupée par une tour" }
+    if b == 1u8 { return "Case occupée par un bâtiment, un arbre ou un rocher" }
+    if b == 3u8 { return "Trop près d'un bâtiment ou d'une épave" }
+    if g.tide - g.hc[c] > 0.02 { return "Case sous l'eau" }
+    "Trop bas : la pleine mer couvre cette case. Cloche, herse et filet tiennent sur l'estran"
+}
+
+pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
+    if !unlocked(g, kind) {
+        say(mut g, "${t_name(kind)} : se débloque à la marée ${t_unlock(kind) + 1u64}")
+        return false
+    }
+    if g.coins < price(g, kind) {
+        say(mut g, "${t_name(kind)} : il manque ${price(g, kind) - g.coins} écus")
+        return false
+    }
+    if !can_build(g, kind, c) {
+        say(mut g, why_not(g, kind, c))
+        return false
+    }
+    if t_low(kind) {
+        g.blocked[c] = 4u8
+    } else {
+        g.blocked[c] = 2u8
+        if !island_ok(g) {
+            g.blocked[c] = 0u8
+            say(mut g, "Impossible : il faut laisser un passage vers l'abbaye")
+            return false
+        }
+    }
+    g.coins = g.coins - price(g, kind)
+    g.towers.push(Tower { kind, cx: c % N, cy: c / N })
+    sfx(mut g, 5u64)
+    if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
+    burst(mut g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5, g.hc[c] + 0.3, 10u64, 0.55, 0.5, 0.4, 0.35)
+    if g.coins < price(g, kind) { g.pick = -1i64 }
+    true
+}
+
+pub fn upgrade(mut g: Game, i: u64) -> bool {
+    if i >= g.towers.len() { return false }
+    let t = g.towers[i]
+    if t.lvl >= UPMAX { return false }
+    let c = up_cost(t)
+    if g.coins < c {
+        sfx(mut g, 8u64)
+        say(mut g, "${t_name(t.kind)} : il manque ${c - g.coins} écus")
+        return false
+    }
+    g.coins = g.coins - c
+    g.towers[i].lvl = t.lvl + 1u64
+    g.towers[i].anim = std.f32.max(t.anim, 0.4)
+    sfx(mut g, 15u64)
+    g.rings.push(Ring { x: t.cx.to_f32() + 0.5, y: t.cy.to_f32() + 0.5, t: 0.0, max: 0.7, rad: 1.6 })
+    true
+}
+
+pub fn sell(mut g: Game, i: u64) {
+    if i >= g.towers.len() { return }
+    let t = g.towers[i]
+    let refund = t_paid(t) * SELL_NUM / SELL_DEN
+    g.coins = g.coins + refund
+    sfx(mut g, 6u64)
+    g.blocked[t.cy * N + t.cx] = 0u8
+    let last = g.towers.len() - 1u64
+    g.towers[i] = g.towers[last]
+    g.towers.truncate(last)
+    g.sel = -1i64
+    if g.phase == PH_BUILD { preview(mut g) } else { flow(mut g) }
+}
+
+pub fn ring_bell(mut g: Game, i: u64) {
+    if i >= g.towers.len() { return }
+    let t = g.towers[i]
+    if !t_active(t.kind) { return }
+    if g.tide - g.hc[t.cy * N + t.cx] > 0.3 {
+        say(mut g, "Sous l'eau : attendez la basse mer")
+        return
+    }
+    if t.cd > 0.0 {
+        say(mut g, "${t_name(t.kind)} : encore ${t.cd.to_u64() + 1u64} s de repos")
+        return
+    }
+    let bx = t.cx.to_f32() + 0.5
+    let by = t.cy.to_f32() + 0.5
+    let rad = t_reach(t)
+    g.towers[i].cd = t_act_cd(T_CLOCHE) * (1.0 - 0.2 * t.lvl.to_f32())
+    sfx(mut g, 4u64)
+    g.towers[i].anim = 1.6
+    g.rings.push(Ring { x: bx, y: by, t: 0.0, max: 1.4, rad })
+    g.rings.push(Ring { x: bx, y: by, t: -0.35, max: 1.4, rad })
+    for j in 0..g.zombies.len() {
+        let z = g.zombies[j]
+        let dx = z.x - bx
+        let dy = z.y - by
+        if dx * dx + dy * dy < rad * rad && (z.state == Z_WALK || z.state == Z_EMERGE) {
+            g.zombies[j].lure = CLOCHE_LURE
+            g.zombies[j].lx = bx
+            g.zombies[j].ly = by
+        }
+    }
+}

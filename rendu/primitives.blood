@@ -1,0 +1,76 @@
+// primitives.blood - primitives 2D : triangles, rectangles, traits, taches, anneaux au sol.
+namespace zombies
+
+pub const FL: u32 = 56u32
+fn rgba(r: f32, gg: f32, b: f32, a: f32) -> ui.Color { ui.Color { r, g: gg, b, a } }
+
+fn tri1(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, c: ui.Color) {
+    out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+}
+
+fn quad(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32, c: ui.Color) {
+    tri1(mut out, ax, ay, bx, by, cx, cy, c)
+    tri1(mut out, ax, ay, cx, cy, dx, dy, c)
+}
+
+fn rect(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, w: f32, h: f32, c: ui.Color) {
+    quad(mut out, x, y, x + w, y, x + w, y + h, x, y + h, c)
+}
+
+fn line(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, wd: f32, c: ui.Color) {
+    let dx = bx - ax
+    let dy = by - ay
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    if len < 0.01 { return }
+    let nx = -dy / len * wd * 0.5
+    let ny = dx / len * wd * 0.5
+    quad(mut out, ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny, c)
+}
+
+fn diamond(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, rx: f32, ry: f32, c: ui.Color) {
+    quad(mut out, x - rx, y, x, y - ry, x + rx, y, x, y + ry, c)
+}
+
+fn blob(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, rx: f32, ry: f32, r: f32, gg: f32, b: f32, a: f32) {
+    let cc = rgba(r, gg, b, a)
+    let ce = rgba(r, gg, b, 0.0)
+    let n = 12u64
+    let px = x + rx
+    let py = y
+    for i in 1..(n + 1u64) {
+        let an = i.to_f32() / n.to_f32() * 6.28318
+        let qx = x + std.f32.cos(an) * rx
+        let qy = y + std.f32.sin(an) * ry
+        out.push(ui.engine.tri_inst(x, y, px, py, qx, qy, cc, ce, ce, 1.0, ui.engine.NO_CLIP, FL))
+        px = qx
+        py = qy
+    }
+}
+
+fn ground_ring(mut g: Game, x: f32, y: f32, rad: f32, wd: f32, c: ui.Color) {
+    let n = 56u64
+    let px: f32 = 0.0
+    let py: f32 = 0.0
+    for i in 0..(n + 1u64) {
+        let a = i.to_f32() / n.to_f32() * 6.28318
+        let wx = x + std.f32.cos(a) * rad
+        let wy = y + std.f32.sin(a) * rad
+        let z = std.f32.max(h_at(g, wx, wy), g.tide) + 0.08
+        let (sx, sy) = scr(g, wx, wy, z)
+        if i > 0u64 { line(mut g.out, px, py, sx, sy, wd, c) }
+        px = sx
+        py = sy
+    }
+}
+
+fn cell_quad(mut g: Game, cx: u64, cy: u64, c: ui.Color) {
+    let i = cy * NV + cx
+    let lift: f32 = 0.06
+    let x = cx.to_f32()
+    let y = cy.to_f32()
+    let (ax, ay) = scr(g, x, y, std.f32.max(g.hv[i], g.tide) + lift)
+    let (bx, by) = scr(g, x + 1.0, y, std.f32.max(g.hv[i + 1u64], g.tide) + lift)
+    let (cx2, cy2) = scr(g, x + 1.0, y + 1.0, std.f32.max(g.hv[i + NV + 1u64], g.tide) + lift)
+    let (dx, dy) = scr(g, x, y + 1.0, std.f32.max(g.hv[i + NV], g.tide) + lift)
+    quad(mut g.out, ax, ay, bx, by, cx2, cy2, dx, dy, c)
+}

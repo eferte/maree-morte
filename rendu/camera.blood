@@ -1,0 +1,102 @@
+// camera.blood - camera : rotation, inclinaison, projection ecran, case survolee, mise en page.
+namespace zombies
+
+pub const SIDE: f32 = 336.0
+pub const CARD: f32 = 74.0
+pub const DETAIL: f32 = 178.0
+pub const CTXW: f32 = 216.0
+pub const CTXH: f32 = 142.0
+
+pub fn view_uv(g: Game, x: f32, y: f32) -> (f32, f32) {
+    match g.rot { 0u64 => (x, y), 1u64 => (y, 56.0 - x), 2u64 => (56.0 - x, 56.0 - y), _ => (56.0 - y, x) }
+}
+
+pub fn set_yaw(mut g: Game) {
+    let k = std.f32.rem_euclid(std.f32.round(g.yawf / DSTEP), 64.0).to_u64() % DIRS
+    g.ydir = k
+    g.rot = ((k + 8u64) / 16u64) % 4u64
+    let diff = ((k + 8u64) % 16u64).to_f32() - 8.0
+    let (sn, cs) = std.f32.sin_cos(-diff * DSTEP)
+    g.phs = sn
+    g.phc = cs
+}
+
+pub fn set_pitch(mut g: Game) {
+    g.pitch = std.f32.clamp(g.pitch, 0.3, 0.9599)
+    let q = std.f32.round(g.pitch / 0.035) * 0.035
+    let (sn, cs) = std.f32.sin_cos(q)
+    let ky = sn * 0.7071
+    if std.f32.abs(ky - g.ky) > 0.0005 {
+        g.ky = ky
+        g.kz = cs
+        for i in 0..g.sprites.len() {
+            if g.sprites[i].ok { g.sprites[i] = Sprite {} }
+        }
+    }
+}
+
+pub fn scr(g: Game, x: f32, y: f32, z: f32) -> (f32, f32) {
+    let (qu, qv) = view_uv(g, x, y)
+    let du = qu - 28.0
+    let dv = qv - 28.0
+    let u = 28.0 + du * g.phc - dv * g.phs
+    let v = 28.0 + du * g.phs + dv * g.phc
+    ((u - v) * KX * g.zoom + g.camx, (u + v) * g.ky * g.zoom - z * g.kz * g.zoom + g.camy)
+}
+
+fn view_dir(g: Game, d: u64) -> u64 { (d + DIRS - g.ydir) % DIRS }
+
+fn ang_dir(a: f32) -> u64 {
+    let k = std.f32.round(a / DSTEP)
+    let m = std.f32.rem_euclid(k, 64.0)
+    m.to_u64() % DIRS
+}
+
+fn nof(g: Game, sy: f32, z: f32) -> f32 { (((sy - g.camy) / g.zoom + z * g.kz) / g.ky - 56.0) * g.kz + 2.0 * z * g.ky }
+
+fn ground_n(g: Game, sx: f32, sy: f32) -> f32 {
+    let z = g.dz
+    for it in 0..6u64 {
+        let a = (sx - g.camx) / (KX * g.zoom)
+        let b = (sy - g.camy + z * g.kz * g.zoom) / (g.ky * g.zoom)
+        let du = (a + b) * 0.5 - 28.0
+        let dv = (b - a) * 0.5 - 28.0
+        let u = 28.0 + du * g.phc + dv * g.phs
+        let v = 28.0 - du * g.phs + dv * g.phc
+        let (wx, wy) = match g.rot { 0u64 => (u, v), 1u64 => (56.0 - v, u), 2u64 => (56.0 - u, 56.0 - v), _ => (v, 56.0 - u) }
+        z = z * 0.4 + 0.6 * fine_h(g, wx, wy)
+    }
+    nof(g, sy, z)
+}
+
+pub fn pick_cell(mut g: Game) {
+    let z: f32 = 5.0
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    for it in 0..12u64 {
+        let a = (g.mx - g.camx) / (KX * g.zoom)
+        let b = (g.my - g.camy + z * g.kz * g.zoom) / (g.ky * g.zoom)
+        let du = (a + b) * 0.5 - 28.0
+        let dv = (b - a) * 0.5 - 28.0
+        let u = 28.0 + du * g.phc + dv * g.phs
+        let v = 28.0 - du * g.phs + dv * g.phc
+        let (wx, wy) = match g.rot { 0u64 => (u, v), 1u64 => (56.0 - v, u), 2u64 => (56.0 - u, 56.0 - v), _ => (v, 56.0 - u) }
+        x = wx
+        y = wy
+        z = z * 0.4 + 0.6 * std.f32.max(h_at(g, x, y), g.tide)
+    }
+    g.hov = x >= 0.0 && y >= 0.0 && x < 56.0 && y < 56.0
+    if g.hov {
+        g.hx = x.to_u64()
+        g.hy = y.to_u64()
+    }
+}
+
+pub fn ctx_box(g: Game) -> (f32, f32, bool) {
+    if g.sel < 0i64 || g.sel.to_u64() >= g.towers.len() || g.menu || g.phase >= 5u64 { return (0.0, 0.0, false) }
+    let t = g.towers[g.sel.to_u64()]
+    let (sx, sy) = scr(g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 1.0)
+    let off = 1.1 * g.zoom + 12.0
+    let x = if sx + off + CTXW > g.w - 8.0 { sx - off - CTXW } else { sx + off }
+    (std.f32.max(SIDE + 8.0, x), std.f32.clamp(sy - CTXH * 0.5, 60.0, std.f32.max(60.0, g.h - 74.0 - CTXH)), true)
+}

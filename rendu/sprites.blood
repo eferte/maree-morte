@@ -1,0 +1,127 @@
+// sprites.blood - sprites : cuisson des modeles par angle, emission, cartes d'arbres, triangles 3D libres.
+namespace zombies
+
+pub fn split_of(mesh: u64) -> f32 {
+    if mesh == M_ABBAYE { return 0.4 }
+    if mesh == M_ABBAYE + 1u64 { return 2.0 }
+    if mesh >= M_SCENE { return match (mesh - M_SCENE) % 4u64 { 0u64 => 0.6, 1u64 => 2.0, _ => 0.0 } }
+    0.0
+}
+
+fn mats_of(mesh: u64) -> u64 {
+    if (mesh >= M_ABBAYE && mesh <= M_ABBAYE + 5u64) || mesh >= M_SCENE { 1u64 } else if mesh == M_ABBAYE + 7u64 { 2u64 } else if mesh == M_ABBAYE + 6u64 { 3u64 } else { 0u64 }
+}
+
+fn hide_of(mesh: u64) -> u64 {
+    if mesh == M_ABBAYE + 7u64 { 4u64 } else if mesh == M_SCENE + 8u64 { 1u64 } else if mesh == M_SCENE + 12u64 { 2u64 } else if mesh == M_SCENE + 4u64 { 3u64 } else { 0u64 }
+}
+
+fn emit(mut g: Game, mesh: u64, frame: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32, alpha: f32) {
+    if mesh >= g.meshes.len() { return }
+    let slot = mesh * SLOTS + (frame % 8u64) * DIRS + dir % DIRS
+    if !g.sprites[slot].ok {
+        let ang = (dir % DIRS).to_f32() * DSTEP
+        let tris = bake(g.meshes[mesh], frame % 8u64, ang, g.ky, g.kz, split_of(mesh), mats_of(mesh), hide_of(mesh))
+        g.sprites[slot] = Sprite { ok: true, tris: move tris }
+    }
+    let n = g.sprites[slot].tris.len()
+    let dep = g.soltex
+    let n0 = nof(g, sy, g.dz)
+    let ks = k / g.zoom
+    if !g.emd {
+        g.emd = true
+        g.em0 = g.out.len()
+    }
+    for i in 0..n {
+        let t = g.sprites[slot].tris[i]
+        let c = rgba(t.r * tr, t.g * tg, t.b * tb, alpha)
+        if dep && t.m > 0u32 && alpha >= 1.0 {
+            let w = (std.f32.sqrt(std.f32.clamp(c.r, 0.0, 1.0)) * 255.0).to_u32() + (std.f32.sqrt(std.f32.clamp(c.g, 0.0, 1.0)) * 255.0).to_u32() * 256u32 + (std.f32.sqrt(std.f32.clamp(c.b, 0.0, 1.0)) * 255.0).to_u32() * 65536u32 + t.m * 16777216u32
+            g.out.push(ui.engine.tri_mat(sx + t.ax * k, sy + t.ay * k, sx + t.bx * k, sy + t.by * k, sx + t.cx * k, sy + t.cy * k, t.ua, t.va, t.ub, t.vb, t.uc, t.vc, w, n0 + t.da * ks, n0 + t.db * ks, n0 + t.dc * ks))
+        } else if dep {
+            g.out.push(ui.engine.tri_solid_d(sx + t.ax * k, sy + t.ay * k, sx + t.bx * k, sy + t.by * k, sx + t.cx * k, sy + t.cy * k, c, n0 + t.da * ks, n0 + t.db * ks, n0 + t.dc * ks))
+        } else {
+            g.out.push(ui.engine.tri_inst(sx + t.ax * k, sy + t.ay * k, sx + t.bx * k, sy + t.by * k, sx + t.cx * k, sy + t.cy * k, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+        }
+    }
+    g.em1 = g.out.len()
+}
+
+fn sprite_slot(mut g: Game, mesh: u64, dir: u64) -> u64 {
+    let slot = mesh * SLOTS + dir % DIRS
+    if !g.sprites[slot].ok {
+        let tris = bake(g.meshes[mesh], 0u64, (dir % DIRS).to_f32() * DSTEP, g.ky, g.kz, split_of(mesh), mats_of(mesh), hide_of(mesh))
+        g.sprites[slot] = Sprite { ok: true, tris: move tris }
+    }
+    slot
+}
+
+fn tree_card(mut g: Game, sp: u64, dir: u64, sx: f32, sy: f32, k: f32, tr: f32, tg: f32, tb: f32) {
+    let t = tree_tile(sp)
+    let col = (((dir % DIRS) + 2u64) / 4u64 % 16u64).to_f32()
+    let sq = g.kz / KZ
+    let x0 = sx - t[0] * t[2] * k
+    let x1 = sx + t[0] * (1.0 - t[2]) * k
+    let y0 = sy - t[1] * t[3] * k * sq
+    let y1 = sy + t[1] * (1.0 - t[3]) * k * sq
+    let u0 = (col + t[4]) / TREE_COLS
+    let u1 = (col + t[4] + t[6]) / TREE_COLS
+    let v0 = (sp.to_f32() + t[5]) / TREE_ROWS
+    let v1 = (sp.to_f32() + t[5] + t[7]) / TREE_ROWS
+    let ks = k / g.zoom
+    let nb = nof(g, sy, g.dz) + 0.4
+    let nt = nb + t[1] * t[3] * 2.0 * g.ky * sq / g.kz * ks + 0.45 * t[0] * g.kz * ks
+    let vm = v0 + (v1 - v0) * t[3]
+    let w = (std.f32.sqrt(std.f32.clamp(tr, 0.0, 1.0)) * 255.0).to_u32() + (std.f32.sqrt(std.f32.clamp(tg, 0.0, 1.0)) * 255.0).to_u32() * 256u32 + (std.f32.sqrt(std.f32.clamp(tb, 0.0, 1.0)) * 255.0).to_u32() * 65536u32 + 15u32 * 16777216u32
+    if !g.emd {
+        g.emd = true
+        g.em0 = g.out.len()
+    }
+    g.out.push(ui.engine.tri_mat(x0, y0, x1, y0, x1, sy, u0, v0, u1, v0, u1, vm, w, nt, nt, nb))
+    g.out.push(ui.engine.tri_mat(x0, y0, x1, sy, x0, sy, u0, v0, u1, vm, u0, vm, w, nt, nb, nb))
+    let nf = nb + 0.2
+    g.out.push(ui.engine.tri_mat(x0, sy, x1, sy, x1, y1, u0, vm, u1, vm, u1, v1, w, nb, nb, nf))
+    g.out.push(ui.engine.tri_mat(x0, sy, x1, y1, x0, y1, u0, vm, u1, v1, u0, v1, w, nb, nf, nf))
+    g.em1 = g.out.len()
+}
+
+// Points en repere Blender (x, y, z) : le jeu lit (-y, x, z).
+fn tri3(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, a: V3, b: V3, c: V3, col: ui.Color, gain: f32) {
+    let (sn, cs) = std.f32.sin_cos(ang)
+    let p = V3 { x: -a.y * cs - a.x * sn, y: -a.y * sn + a.x * cs, z: a.z }
+    let q = V3 { x: -b.y * cs - b.x * sn, y: -b.y * sn + b.x * cs, z: b.z }
+    let w = V3 { x: -c.y * cs - c.x * sn, y: -c.y * sn + c.x * cs, z: c.z }
+    let ux = q.x - p.x
+    let uy = q.y - p.y
+    let uz = q.z - p.z
+    let vx = w.x - p.x
+    let vy = w.y - p.y
+    let vz = w.z - p.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+    if len < 0.000001 { return }
+    let facing = nx * g.kz * 0.7071 + ny * g.kz * 0.7071 + nz * g.ky * 1.4142
+    let sg: f32 = if facing > 0.0 { 1.0 } else { -1.0 }
+    let lit = (0.40 + 0.74 * std.f32.max(0.0, sg * (nx * 0.25 + ny * 0.62 + nz * 0.74) / len)) * gain
+    let cc = rgba(col.r * lit, col.g * lit, col.b * lit, 1.0)
+    let n0 = nof(g, sy, g.dz)
+    let ks = k / g.zoom
+    let ax = sx + (p.x - p.y) * KX * k
+    let ay = sy + ((p.x + p.y) * g.ky - p.z * g.kz) * k
+    let bx = sx + (q.x - q.y) * KX * k
+    let by = sy + ((q.x + q.y) * g.ky - q.z * g.kz) * k
+    let cx = sx + (w.x - w.y) * KX * k
+    let cy = sy + ((w.x + w.y) * g.ky - w.z * g.kz) * k
+    if g.soltex {
+        g.out.push(ui.engine.tri_solid_d(ax, ay, bx, by, cx, cy, cc, n0 + ((p.x + p.y) * g.kz + 2.0 * p.z * g.ky) * ks, n0 + ((q.x + q.y) * g.kz + 2.0 * q.z * g.ky) * ks, n0 + ((w.x + w.y) * g.kz + 2.0 * w.z * g.ky) * ks))
+    } else {
+        g.out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, cc, cc, cc, 1.0, ui.engine.NO_CLIP, FL))
+    }
+}
+
+fn quad3(mut g: Game, sx: f32, sy: f32, k: f32, ang: f32, a: V3, b: V3, c: V3, d: V3, col: ui.Color, gain: f32) {
+    tri3(mut g, sx, sy, k, ang, a, b, c, col, gain)
+    tri3(mut g, sx, sy, k, ang, a, c, d, col, gain)
+}

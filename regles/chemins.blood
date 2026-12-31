@@ -1,0 +1,206 @@
+// chemins.blood - chemins : champ de distances vers l'abbaye, apercu du parcours, passage libre.
+namespace zombies
+
+fn heap_push(mut h: Vec<u64>, v: u64) {
+    h.push(v)
+    let i = h.len() - 1u64
+    while i > 0u64 {
+        let p = (i - 1u64) / 2u64
+        if h[p] > h[i] {
+            let t = h[p]
+            h[p] = h[i]
+            h[i] = t
+            i = p
+        } else {
+            i = 0u64
+        }
+    }
+}
+
+fn heap_pop(mut h: Vec<u64>) -> u64 {
+    let top = h[0u64]
+    let n = h.len() - 1u64
+    let last = h[n]
+    h.truncate(n)
+    if n > 0u64 {
+        h[0u64] = last
+        let i = 0u64
+        let go = true
+        while go {
+            let l = i * 2u64 + 1u64
+            let r = l + 1u64
+            let m = i
+            if l < n && h[l] < h[m] { m = l }
+            if r < n && h[r] < h[m] { m = r }
+            if m == i {
+                go = false
+            } else {
+                let t = h[m]
+                h[m] = h[i]
+                h[i] = t
+                i = m
+            }
+        }
+    }
+    top
+}
+
+pub fn nb(c: u64, k: u64) -> i64 {
+    let dx: [i64; 8] = [1i64, -1i64, 0i64, 0i64, 1i64, 1i64, -1i64, -1i64]
+    let dy: [i64; 8] = [0i64, 0i64, 1i64, -1i64, 1i64, -1i64, 1i64, -1i64]
+    let x = (c % N).to_i64() + dx[k]
+    let y = (c / N).to_i64() + dy[k]
+    if x < 0i64 || y < 0i64 || x >= 56i64 || y >= 56i64 { -1i64 } else { y * 56i64 + x }
+}
+
+pub fn step_ok(g: Game, c: u64, k: u64, wade: f32) -> i64 {
+    let n = nb(c, k)
+    if n < 0i64 { return -1i64 }
+    if !walkable(g, n.to_u64(), wade) { return -1i64 }
+    if k >= 4u64 {
+        let nx = (n.to_u64() % N)
+        let ny = (n.to_u64() / N)
+        let a = (c / N) * N + nx
+        let b = ny * N + (c % N)
+        if !walkable(g, a, wade) || !walkable(g, b, wade) { return -1i64 }
+    }
+    n
+}
+
+pub fn is_goal(g: Game, c: u64) -> bool {
+    let d = core_d(g, (c % N).to_f32() + 0.5, (c / N).to_f32() + 0.5)
+    if g.core.len() == 0u64 { d >= 0.0 && d < 0.9 } else { d >= 0.15 && d < 1.3 }
+}
+
+pub fn flow(mut g: Game) {
+    for k in 0..4u64 {
+        let wade = z_wade(k)
+        let base = k * N * N
+        for c in 0..(N * N) { g.dist[base + c] = INF }
+        let heap: Vec<u64> = []
+        for c in 0..(N * N) {
+            if is_goal(g, c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+                g.dist[base + c] = 0u32
+                heap_push(mut heap, c)
+            }
+        }
+        while heap.len() > 0u64 {
+            let top = heap_pop(mut heap)
+            let d = top / 65536u64
+            let c = top % 65536u64
+            if d.to_u32() <= g.dist[base + c] {
+                for j in 0..8u64 {
+                    let n = step_ok(g, c, j, wade)
+                    if n >= 0i64 {
+                        let nc = n.to_u64()
+                        let wet = g.tide - g.hc[nc] > 0.05
+                        let step = (if j < 4u64 { 10u64 } else { 14u64 }) * (if wet { 2u64 } else { 1u64 })
+                        let nd = d + step
+                        if nd.to_u32() < g.dist[base + nc] {
+                            g.dist[base + nc] = nd.to_u32()
+                            heap_push(mut heap, nd * 65536u64 + nc)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn preview(mut g: Game) {
+    let keep = g.tide
+    g.tide = wave_low(g.wave)
+    flow(mut g)
+    g.route.clear()
+    g.wopen.clear()
+    for i in 0..g.wrecks.len() {
+        let c = g.wrecks[i]
+        let open = g.dist[c] < INF
+        g.wopen.push(open)
+        if open {
+            let cur = c
+            let steps = 0u64
+            while g.dist[cur] > 0u32 && steps < 200u64 {
+                g.route.push(cur)
+                let best = g.dist[cur]
+                let nxt = cur
+                for j in 0..8u64 {
+                    let n = step_ok(g, cur, j, 0.35)
+                    if n >= 0i64 {
+                        if g.dist[n.to_u64()] < best {
+                            best = g.dist[n.to_u64()]
+                            nxt = n.to_u64()
+                        }
+                    }
+                }
+                if nxt == cur {
+                    steps = 200u64
+                } else {
+                    cur = nxt
+                    steps = steps + 1u64
+                }
+            }
+        }
+    }
+    g.tide = keep
+    flow(mut g)
+}
+
+pub fn ghost_tick(mut g: Game) {
+    let want = -1i64
+    if g.pick >= 0i64 && g.hov && g.phase == PH_BUILD && !g.menu {
+        let k = g.pick.to_u64()
+        let c = g.hy * N + g.hx
+        if !t_low(k) && can_build(g, k, c) { want = c.to_i64() }
+    }
+    if want == g.ghost { return }
+    g.ghost = want
+    g.ghost_bad = false
+    if want >= 0i64 {
+        let c = want.to_u64()
+        g.blocked[c] = 2u8
+        if island_ok(g) { preview(mut g) } else { g.ghost_bad = true }
+        g.blocked[c] = 0u8
+        if g.ghost_bad { preview(mut g) } else { flow(mut g) }
+    } else {
+        preview(mut g)
+    }
+}
+
+pub fn island_ok(g: Game) -> bool {
+    let seen: Vec<u8> = Vec.filled<u8>(N * N, 0u8)
+    let q: Vec<u64> = []
+    for c in 0..(N * N) {
+        if is_goal(g, c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+            seen[c] = 1u8
+            q.push(c)
+        }
+    }
+    let head = 0u64
+    while head < q.len() {
+        let c = q[head]
+        head = head + 1u64
+        for j in 0..8u64 {
+            let n = nb(c, j)
+            if n >= 0i64 {
+                let nc = n.to_u64()
+                let b = g.blocked[nc]
+                let ok = (b == 0u8 || b >= 3u8) && g.hc[nc] > 4.0
+                let diag_ok = if j >= 4u64 {
+                    let a = (c / N) * N + nc % N
+                    let bb = (nc / N) * N + c % N
+                    (g.blocked[a] == 0u8 || g.blocked[a] >= 3u8) && (g.blocked[bb] == 0u8 || g.blocked[bb] >= 3u8)
+                } else { true }
+                if ok && diag_ok && seen[nc] == 0u8 {
+                    seen[nc] = 1u8
+                    q.push(nc)
+                }
+            }
+        }
+    }
+    let all = true
+    for i in 0..g.landings.len() {
+        if seen[g.landings[i]] == 0u8 { all = false }
+    }
+    all
+}

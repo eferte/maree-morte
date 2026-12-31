@@ -1,0 +1,55 @@
+// vignettes.blood - vignettes des armes et des decors pour le HUD.
+namespace zombies
+
+pub const THUMB: f32 = 52.0
+pub const SCW: f32 = 198.0
+pub const SCH: f32 = 128.0
+
+pub fn scene_thumb(s: u64) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let u0 = (s % 6u64).to_f32() * VIG_U
+    let u1 = u0 + VIG_U
+    let v0 = VIG_V0 + (s / 6u64).to_f32() * VIG_V
+    let v1 = v0 + VIG_V
+    let w = 16777215u32 + 15u32 * 16777216u32
+    out.push(ui.engine.tri_mat(0.0, 0.0, SCW, 0.0, SCW, SCH, u0, v0, u1, v0, u1, v1, w, 299.0, 299.0, 299.0))
+    out.push(ui.engine.tri_mat(0.0, 0.0, SCW, SCH, 0.0, SCH, u0, v0, u1, v1, u0, v1, w, 299.0, 299.0, 299.0))
+    out
+}
+
+fn thumb(mut g: Game, kind: u64) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let m0 = if kind == 0u64 { 12u64 } else if kind == 1u64 { 14u64 } else if kind == 2u64 { 16u64 } else if kind == 3u64 { 17u64 } else { kind + 14u64 }
+    let n = if kind < 2u64 { 2u64 } else { 1u64 }
+    if m0 + n > g.meshes.len() { return out }
+    let dir = if g.pick == kind.to_i64() { (g.time * 9.0).to_u64() % DIRS } else { 6u64 }
+    let x0: f32 = 999.0
+    let x1: f32 = -999.0
+    let y0: f32 = 999.0
+    let y1: f32 = -999.0
+    for j in 0..n {
+        let slot = sprite_slot(mut g, m0 + j, 6u64)
+        for i in 0..g.sprites[slot].tris.len() {
+            let t = g.sprites[slot].tris[i]
+            x0 = std.f32.min(x0, std.f32.min(t.ax, std.f32.min(t.bx, t.cx)))
+            x1 = std.f32.max(x1, std.f32.max(t.ax, std.f32.max(t.bx, t.cx)))
+            y0 = std.f32.min(y0, std.f32.min(t.ay, std.f32.min(t.by, t.cy)))
+            y1 = std.f32.max(y1, std.f32.max(t.ay, std.f32.max(t.by, t.cy)))
+        }
+    }
+    let k = (THUMB - 10.0) / std.f32.max(0.5, std.f32.max(x1 - x0, y1 - y0))
+    let ox = THUMB * 0.5 - (x0 + x1) * 0.5 * k
+    let oy = THUMB * 0.5 - (y0 + y1) * 0.5 * k
+    let locked = !unlocked(g, kind)
+    let poor = g.coins < price(g, kind)
+    for j in 0..n {
+        let slot = sprite_slot(mut g, m0 + j, dir)
+        for i in 0..g.sprites[slot].tris.len() {
+            let t = g.sprites[slot].tris[i]
+            let gr = (t.r + t.g + t.b) * 0.2
+            let c = if locked { rgba(gr * 0.6, gr * 0.65, gr * 0.7, 1.0) } else if poor { rgba(t.r * 0.45 + gr * 0.4, t.g * 0.45 + gr * 0.4, t.b * 0.45 + gr * 0.4, 1.0) } else { rgba(t.r, t.g, t.b, 1.0) }
+            out.push(ui.engine.tri_inst(ox + t.ax * k, oy + t.ay * k, ox + t.bx * k, oy + t.by * k, ox + t.cx * k, oy + t.cy * k, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+        }
+    }
+    out
+}

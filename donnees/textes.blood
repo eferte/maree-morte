@@ -1,0 +1,78 @@
+// textes.blood - textes affiches : noms et descriptions des decors, des noyes et des armes. Les chiffres de t_stats sont ecrits a la main : les tenir a jour avec donnees/armes.blood.
+namespace zombies
+
+pub fn scene_name(s: u64) -> str {
+    match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", 5u64 => "Le village de pêcheurs", 6u64 => "Le phare des brisants", 7u64 => "Le chantier naval", _ => "Les pierres levées" }
+}
+
+pub fn goal_name(s: u64) -> str {
+    match s { 0u64 => "Abbaye", 1u64 => "Chapelle", 2u64 => "Capitainerie", 3u64 => "Grenier à sel", 4u64 => "Donjon", 5u64 => "Halle", 6u64 => "Grand phare", 7u64 => "Nef en chantier", _ => "Dolmen" }
+}
+
+pub fn z_name(k: u64) -> str { match k { 0u64 => "Noyé", 1u64 => "Coureur", 2u64 => "Bouffi", _ => "Scaphandrier" } }
+
+pub fn t_name(k: u64) -> str {
+    match k {
+        0u64 => "Arbalète", 1u64 => "Bombarde", 2u64 => "Salière", 3u64 => "Cloche", 4u64 => "Phare", 5u64 => "Herse", 6u64 => "Feu grégeois",
+        7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Reliquaire", 10u64 => "Baliste", 11u64 => "Orgue", 12u64 => "Corne de brume", 13u64 => "Harpon", 14u64 => "Poix", _ => "Feu Saint-Elme",
+    }
+}
+
+pub fn t_role(k: u64) -> str {
+    match k {
+        0u64 => "Tir rapide", 1u64 => "Dégâts de zone", 2u64 => "Ralentit", 3u64 => "Appât", 4u64 => "Rayon continu", 5u64 => "Piège", 6u64 => "Feu de zone",
+        7u64 => "Piège", 8u64 => "Siège", 9u64 => "Renfort", 10u64 => "Perforant", 11u64 => "Salve", 12u64 => "Souffle qui fige", 13u64 => "Cloue sur place", 14u64 => "Englue et brûle", _ => "Éclair en chaîne",
+    }
+}
+
+pub fn t_stats(k: u64) -> str {
+    match k {
+        0u64 => "21 par tir · 1,4 tir/s · portée 7,5",
+        1u64 => "48 en zone · un tir toutes les 2,6 s · portée 7",
+        2u64 => "Ralentit de moitié · portée 4,8",
+        3u64 => "Sonne seule · attire 5 s · repos 20 s · portée 7,5",
+        4u64 => "70 par seconde · portée 11,5",
+        5u64 => "45 par seconde au contact",
+        6u64 => "16 par seconde, puis brûlure 18/s · portée 4,6",
+        7u64 => "Fige 3 s · se retend en 14 s · rayon 2,3",
+        8u64 => "210 en zone · un tir toutes les 4,5 s · portée 16",
+        9u64 => "+25 % de dégâts à moins de 4,5 cases",
+        10u64 => "154 à toute la file · un tir toutes les 2,2 s · portée 12",
+        11u64 => "14 par tir · 7,7 tirs/s · portée 7",
+        12u64 => "72 en zone · fige 2 s · un souffle toutes les 9 s · portée 6",
+        13u64 => "328 par tir · cloue 1,6 s · un tir toutes les 2,4 s · portée 10,5",
+        14u64 => "53 en zone, puis brûlure 29/s et lenteur 4 s · un tir toutes les 3,4 s · portée 9",
+        _ => "145, puis saute sur 4 noyés voisins · un tir toutes les 1,6 s · portée 8",
+    }
+}
+
+pub fn up_text(k: u64) -> str {
+    match k {
+        3u64 => "Portée +10 % · repos −20 %",
+        5u64 => "Dégâts +40 %",
+        7u64 => "Rayon +10 % · se retend 20 % plus vite",
+        9u64 => "Renfort +10 % · portée +10 %",
+        _ => "Dégâts +40 % · portée +10 %",
+    }
+}
+
+pub fn t_help(k: u64) -> str {
+    match k {
+        0u64 => "Arbalète — tir rapide sur un noyé à la fois. Bon marché, à poser en nombre.",
+        1u64 => "Bombarde — boulet lent qui frappe tout un groupe. Longue portée, aveugle de près.",
+        2u64 => "Salière — ralentit et ronge tous les noyés proches. Ils restent sous vos tirs, et la mer les rattrape.",
+        3u64 => "Cloche — se pose aussi sur le sable. Elle sonne toute seule dès qu'un noyé approche et l'attire vers elle 5 secondes.",
+        4u64 => "Phare — rayon continu à très longue portée, qui brûle un noyé à la fois.",
+        5u64 => "Herse — piège de pieux posé sur leur chemin, même sur le sable. Blesse tous ceux qui passent dessus.",
+        6u64 => "Feu grégeois — flammes à courte portée. Les noyés touchés continuent de brûler.",
+        7u64 => "Filet — piège posé sur leur chemin. Il se referme sur un groupe et l'immobilise, puis se retend.",
+        8u64 => "Trébuchet — rocher à très longue portée et large impact. Aveugle de près, lent à recharger.",
+        9u64 => "Reliquaire — renforce les dégâts de toutes les tours voisines.",
+        10u64 => "Baliste — carreau géant qui traverse toute une file de noyés.",
+        11u64 => "Orgue — salve continue de petits canons, cadence très rapide.",
+        12u64 => "Corne de brume — elle mugit toute seule dès que des noyés approchent : son souffle les blesse et les fige sur place.",
+        13u64 => "Harpon — trait à chaîne très puissant sur un seul noyé, qu'il cloue sur place. Fait pour les plus coriaces.",
+        14u64 => "Poix — pot de poix bouillante lancé en cloche. Le groupe touché s'englue et brûle longtemps. Aveugle de près.",
+        _ => "Feu Saint-Elme — éclair qui frappe un noyé puis saute de voisin en voisin. Redoutable contre les groupes serrés.",
+    }
+}

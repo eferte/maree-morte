@@ -1,0 +1,186 @@
+// sol.blood - sol : relief fin, palette et motifs par decor, eclairage.
+namespace zombies
+
+fn col3(rgb: u32) -> V3 {
+    let c = ui.Color.from_rgb(rgb, 1.0)
+    V3 { x: c.r, y: c.g, z: c.b }
+}
+
+fn mix3(a: V3, b: V3, t: f32) -> V3 {
+    let k = std.f32.clamp(t, 0.0, 1.0)
+    V3 { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k }
+}
+
+fn band(v: f32, period: f32, half: f32) -> f32 {
+    let f = v / period - std.f32.floor(v / period)
+    1.0 - smooth01((std.f32.abs(f - 0.5) * period - half) / 0.22)
+}
+
+fn ground_fx(scene: u64, x: f32, y: f32, h: f32, slope: f32, n: f32, c: V3) -> V3 {
+    if scene == 0u64 || h < 5.0 || (slope > 0.9 && scene != 1u64) { return c }
+    let flat = smooth01((h - 5.0) / 0.3) * (1.0 - smooth01((slope - 0.5) / 0.4))
+    if scene == 1u64 {
+        let k = std.f32.max(band(x + 0.9, 6.0, 0.5), band(y + 1.0, 6.75, 0.5))
+        return mix3(c, col3(0xcfc7b0u32), k * smooth01((h - 5.0) / 0.3) * (0.8 + 0.2 * n))
+    }
+    if scene == 2u64 {
+        let ix = std.f32.floor(x / 0.75).to_u64()
+        let iy = std.f32.floor(y / 0.75).to_u64()
+        let k = 0.8 + 0.4 * hash01(ix, iy, 31u64)
+        let st = col3(0xb3ab98u32)
+        return mix3(c, V3 { x: st.x * k, y: st.y * k, z: st.z * k }, flat * 0.85)
+    }
+    if scene == 3u64 {
+        if h > 6.4 { return c }
+        let pan = 1.0 - std.f32.max(band(x, 3.5, 0.3), band(y + 0.7, 2.75, 0.3))
+        let ix = std.f32.floor((x - 1.75) / 3.5).to_u64()
+        let iy = std.f32.floor((y - 0.675) / 2.75).to_u64()
+        let t = hash01(ix, iy, 43u64)
+        let water = mix3(col3(0x8fb3beu32), col3(0xeeeee6u32), t)
+        let dyke = mix3(c, col3(0x8f8468u32), 0.6)
+        return mix3(c, mix3(dyke, water, pan), flat * smooth01((6.4 - h) / 0.3))
+    }
+    if scene == 4u64 {
+        let ix = std.f32.floor(x / 1.0).to_u64()
+        let iy = std.f32.floor(y / 1.0).to_u64()
+        let k = smooth01((fbm(x * 0.35, y * 0.35, 51u64) - 0.5) * 6.0)
+        let stone = col3(0xa39d8du32)
+        let kk = 0.88 + 0.24 * hash01(ix, iy, 53u64)
+        return mix3(c, V3 { x: stone.x * kk, y: stone.y * kk, z: stone.z * kk }, k * flat * 0.85)
+    }
+    if scene == 6u64 {
+        let k = smooth01((fbm(x * 0.3, y * 0.3, 61u64) - 0.48) * 7.0)
+        let kk = 0.85 + 0.3 * fbm(x * 1.3, y * 1.3, 63u64)
+        let st = col3(0x7d7e78u32)
+        return mix3(c, V3 { x: st.x * kk, y: st.y * kk, z: st.z * kk }, k * smooth01((h - 5.0) / 0.3) * 0.85)
+    }
+    if scene == 7u64 {
+        let lane = std.f32.max(band(y + 1.0, 5.0, 0.7), band(x + 3.0, 9.0, 0.6))
+        let chips = smooth01((fbm(x * 0.5, y * 0.5, 71u64) - 0.5) * 5.0)
+        return mix3(mix3(c, col3(0xd9c08au32), chips * flat * 0.6), col3(0x9a8460u32), lane * flat * (0.7 + 0.3 * n))
+    }
+    if scene == 8u64 {
+        let r = std.f32.hypot(x - 28.0, y - 28.0)
+        let heath = smooth01((fbm(x * 0.4, y * 0.4, 81u64) - 0.5) * 6.0)
+        let ring = std.f32.max(band(r + 1.0, 4.5, 0.35), 0.0) * smooth01((13.0 - r) / 1.0)
+        return mix3(mix3(c, col3(0x8a5f86u32), heath * flat * 0.55), col3(0xa89a78u32), ring * flat * (0.6 + 0.3 * n))
+    }
+    let lane = std.f32.max(band(y + 3.0, 6.0, 0.5), band(x + 1.5, 11.0, 0.45))
+    mix3(c, col3(0xc7b88cu32), lane * flat * (0.7 + 0.3 * n))
+}
+
+fn build_fine(mut g: Game) {
+    let mud = col3(0x5b5748u32)
+    let wet = col3(0x9a8d6du32)
+    let pal: [u32] = match g.scene {
+        1u64 => [0xcfc5a6u32, 0x8f9468u32, 0x5f8450u32, 0x41663cu32, 0x9d9a90u32],
+        2u64 => [0xd2c6a2u32, 0xa9a48eu32, 0x9b998eu32, 0x85847bu32, 0xbab5a7u32],
+        6u64 => [0xcbc4aeu32, 0x8f9070u32, 0x6c8a54u32, 0x4f6f42u32, 0x9a9a94u32],
+        7u64 => [0xd8c898u32, 0xb0a070u32, 0x86984eu32, 0x66803eu32, 0xb8a888u32],
+        8u64 => [0xd0c4a0u32, 0x9a9068u32, 0x7a8a50u32, 0x5c6e40u32, 0xa8a496u32],
+        3u64 => [0xdad5c4u32, 0xc4c1a8u32, 0x93a070u32, 0x778758u32, 0xc9c4b2u32],
+        4u64 => [0xd4c79cu32, 0x92965eu32, 0x688e48u32, 0x4c7036u32, 0xa29c8cu32],
+        5u64 => [0xe0d2a4u32, 0xb6ac74u32, 0x7da650u32, 0x5c8a40u32, 0xc2b79cu32],
+        _ => [0xd9cb9eu32, 0x9aa55au32, 0x6f9d48u32, 0x4c7c38u32, 0xb1aa98u32],
+    }
+    let sand = col3(pal[0u64])
+    let dryg = col3(pal[1u64])
+    let grass_a = col3(pal[2u64])
+    let grass_b = col3(pal[3u64])
+    let rock_a = col3(0x8d8e85u32)
+    let rock_b = col3(0x6a6b64u32)
+    let paved = col3(pal[4u64])
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let x = fx.to_f32() / FSF
+            let y = fy.to_f32() / FSF
+            let detail = (fbm(x * 0.9, y * 0.9, 21u64) - 0.5) * 0.22 + (vnoise(x * 3.7, y * 3.7, 23u64) - 0.5) * 0.05
+            let big = h_at(g, std.f32.min(x, 55.99), std.f32.min(y, 55.99))
+            let r = std.f32.hypot(x - 28.0, y - 28.0)
+            let k = if r < 4.6 { 0.0 } else { 1.0 }
+            g.fh.push(big + detail * k)
+        }
+    }
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let x = fx.to_f32() / FSF
+            let y = fy.to_f32() / FSF
+            let i = fy * FV + fx
+            let x0 = if fx > 0u64 { i - 1u64 } else { i }
+            let x1 = if fx < FV - 1u64 { i + 1u64 } else { i }
+            let y0 = if fy > 0u64 { i - FV } else { i }
+            let y1 = if fy < FV - 1u64 { i + FV } else { i }
+            let gx = (g.fh[x1] - g.fh[x0]) * FSF * 0.5
+            let gy = (g.fh[y1] - g.fh[y0]) * FSF * 0.5
+            let slope = std.f32.sqrt(gx * gx + gy * gy)
+            g.fslope.push(slope)
+            let h = g.fh[i]
+            let n1 = fbm(x * 0.21, y * 0.21, 3u64)
+            let n2 = fbm(x * 1.7, y * 1.7, 9u64)
+            let n3 = fbm(x * 0.55 + 40.0, y * 0.55, 15u64)
+            let hh = h + (n1 - 0.5) * 1.1
+            let c = mud
+            if hh < 1.1 {
+                c = mix3(mud, wet, hh / 1.1 + (n3 - 0.5) * 0.5)
+            } else if hh < 4.75 {
+                c = mix3(wet, sand, (hh - 1.1) / 3.0 + (n3 - 0.5) * 0.4)
+            } else if hh < 5.9 {
+                let t = (hh - 4.75) / 1.15
+                c = if t < 0.5 { mix3(sand, dryg, t * 2.0) } else { mix3(dryg, grass_a, t * 2.0 - 1.0) }
+            } else {
+                c = mix3(grass_a, grass_b, smooth01(n3 * 1.6 - 0.3))
+                c = mix3(c, dryg, std.f32.max(0.0, n1 - 0.62) * 1.6)
+            }
+            if h < 3.5 {
+                let rip = std.f32.sin((x * 0.8 + y * 1.9) * 2.6 + n1 * 14.0)
+                let kr = 1.0 + 0.05 * rip * smooth01((3.5 - h) * 2.0)
+                c = V3 { x: c.x * kr, y: c.y * kr, z: c.z * kr }
+            }
+            c = ground_fx(g.scene, x, y, h, slope, n2, c)
+            let rk = smooth01((slope - 1.05) / 0.5)
+            c = mix3(c, mix3(rock_a, rock_b, n2), rk * (if h > 3.9 { 1.0 } else { 0.45 }))
+            let rr = std.f32.hypot(x - 28.0, y - 28.0)
+            c = mix3(c, paved, smooth01((4.9 - rr) / 0.8) * (0.75 + 0.25 * n2))
+            let kb = 0.86 + 0.2 * n2 + 0.16 * vnoise(x * 5.3, y * 5.3, 27u64)
+            g.fbase.push(V3 { x: c.x * kb, y: c.y * kb, z: c.z * kb })
+        }
+    }
+    g.flit = Vec.filled<f32>(FV * FV, 1.0)
+}
+
+// Appele au debut de render. Le relief fin est bati ici, a la premiere image qui suit load_map (qui vide g.fh) :
+// les regles n'appellent jamais le rendu.
+pub fn relight(mut g: Game) {
+    if g.fh.len() == 0u64 { build_fine(mut g) }
+    if g.lit_rot == g.ydir { return }
+    g.lit_rot = g.ydir
+    let (ys, yc) = std.f32.sin_cos(g.ydir.to_f32() * DSTEP)
+    for fy in 0..FV {
+        for fx in 0..FV {
+            let i = fy * FV + fx
+            let x0 = if fx > 0u64 { i - 1u64 } else { i }
+            let x1 = if fx < FV - 1u64 { i + 1u64 } else { i }
+            let y0 = if fy > 0u64 { i - FV } else { i }
+            let y1 = if fy < FV - 1u64 { i + FV } else { i }
+            let nx = -(g.fh[x1] - g.fh[x0]) * FSF * 0.5
+            let ny = -(g.fh[y1] - g.fh[y0]) * FSF * 0.5
+            let nzz: f32 = 1.0
+            let (u, v) = (nx * yc + ny * ys, ny * yc - nx * ys)
+            let len = std.f32.sqrt(u * u + v * v + nzz * nzz)
+            let l = std.f32.max(0.0, (u * 0.25 + v * 0.62 + nzz * 0.74) / len)
+            g.flit[i] = 0.34 + 0.9 * l
+        }
+    }
+}
+
+fn fine_h(g: Game, x: f32, y: f32) -> f32 {
+    let lim = (FV - 1u64).to_f32() - 0.001
+    let fx = std.f32.clamp(x * FSF, 0.0, lim)
+    let fy = std.f32.clamp(y * FSF, 0.0, lim)
+    let ix = fx.to_u64()
+    let iy = fy.to_u64()
+    let tx = fx - ix.to_f32()
+    let ty = fy - iy.to_f32()
+    let i = iy * FV + ix
+    (g.fh[i] + (g.fh[i + 1u64] - g.fh[i]) * tx) * (1.0 - ty) + (g.fh[i + FV] + (g.fh[i + FV + 1u64] - g.fh[i + FV]) * tx) * ty
+}

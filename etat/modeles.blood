@@ -1,0 +1,17 @@
+// modeles.blood - types des modeles 3D et des sprites cuits, lecture d'entiers dans un fichier binaire.
+// Ranges ici parce que Game les contient : le code qui les charge et les cuit est dans rendu/mesh.blood.
+namespace zombies
+
+@derive(Copy) pub struct V3 { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+@derive(Copy) pub struct MTri { a: u64, b: u64, c: u64, r: f32, g: f32, bl: f32, dbl: bool, lay: f32 }
+pub struct Mesh { frames: u64 = 0u64, nv: u64 = 0u64, verts: Vec<V3> = [], tris: Vec<MTri> = [] }
+@derive(Copy) pub struct STri { ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, r: f32, g: f32, b: f32, da: f32, db: f32, dc: f32, ua: f32, va: f32, ub: f32, vb: f32, uc: f32, vc: f32, m: u32 }
+pub struct Sprite { ok: bool = false, tris: Vec<STri> = [] }
+
+pub fn u16_at(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1u64].to_u64() * 256u64 }
+
+pub fn i16_at(b: [u8], at: u64) -> f32 {
+    let v = u16_at(b, at).to_i64()
+    let s = if v >= 32768i64 { v - 65536i64 } else { v }
+    s.to_f32()
+}

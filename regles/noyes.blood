@@ -1,0 +1,173 @@
+// noyes.blood - noyes : apparition, deplacement, blessures.
+namespace zombies
+
+fn hurt(mut g: Game, i: u64, d: f32) {
+    let z = g.zombies[i]
+    if z.state != Z_WALK && z.state != Z_EMERGE { return }
+    let hp = z.hp - d
+    g.zombies[i].hp = hp
+    g.zombies[i].flash = 0.12
+    if d >= 5.0 { burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.1, 3u64, 0.62, 0.04, 0.05, 0.2) }
+    if hp <= 0.0 {
+        g.zombies[i].state = Z_DYING
+        g.zombies[i].t = 0.55
+        g.coins = g.coins + z_reward(z.kind)
+        g.kills = g.kills + 1u64
+        sfx(mut g, 9u64)
+        burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.0, 6u64, 0.25, 0.42, 0.2, 0.3)
+        burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.0, 12u64, 0.6, 0.03, 0.05, 0.28)
+        if g.gore.len() < N * N {
+            for q in 0..(N * N) { g.gore.push(0.0) }
+        }
+        let gc = std.num.min(z.y.to_u64(), N - 1u64) * N + std.num.min(z.x.to_u64(), N - 1u64)
+        g.gore[gc] = std.f32.min(1.0, g.gore[gc] + 0.55)
+    }
+}
+
+fn wrap_pi(a: f32) -> f32 {
+    let x = a
+    while x > 3.14159 { x = x - 6.28318 }
+    while x < -3.14159 { x = x + 6.28318 }
+    x
+}
+
+fn spawn(mut g: Game) {
+    if g.queue.len() == 0u64 { return }
+    let kind = g.queue[g.queue.len() - 1u64]
+    let ok: Vec<u64> = []
+    for i in 0..g.wrecks.len() {
+        if g.dist[kind * N * N + g.wrecks[i]] < INF { ok.push(g.wrecks[i]) }
+    }
+    if ok.len() == 0u64 {
+        g.spawn_t = 0.5
+        return
+    }
+    g.queue.truncate(g.queue.len() - 1u64)
+    let wc = ok[g.rng.below(ok.len())]
+    let x = (wc % N).to_f32() + 0.5 + g.rng.range_f32(-0.9, 0.9)
+    let y = (wc / N).to_f32() + 0.5 + g.rng.range_f32(-0.9, 0.9)
+    let hp = z_hp_at(kind, g.scene, g.wave)
+    g.zombies.push(Zombie {
+        kind, x, y, ox: g.rng.range_f32(-0.3, 0.3), oy: g.rng.range_f32(-0.3, 0.3), hp, maxhp: hp,
+        head: std.f32.atan2(28.0 - y, 28.0 - x), anim: g.rng.range_f32(0.0, 1.0), state: Z_EMERGE, t: 1.1,
+    })
+    g.spawn_t = g.spawn_iv * g.rng.range_f32(0.6, 1.4)
+}
+
+fn move_zombie(mut g: Game, i: u64, dt: f32) {
+    let z: Zombie = g.zombies[i]
+    let kind = z.kind
+    let wade = z_wade(kind)
+    z.flash = std.f32.max(0.0, z.flash - dt)
+    z.slow = std.f32.max(0.0, z.slow - dt * 1.5)
+    z.root = std.f32.max(0.0, z.root - dt)
+    if z.state == Z_EMERGE {
+        z.t = z.t - dt
+        if z.t <= 0.0 { z.state = Z_WALK }
+        g.zombies[i] = z
+        return
+    }
+    if z.state == Z_DROWN || z.state == Z_DYING {
+        z.t = z.t - dt
+        if z.state == Z_DROWN {
+            z.x = z.x + std.f32.cos(z.head + 1.5) * dt * 0.5
+            z.head = z.head + dt * 1.3
+        }
+        if z.t <= 0.0 { z.state = Z_GONE }
+        g.zombies[i] = z
+        return
+    }
+    let c = cell_of(z.x, z.y)
+    let depth = g.tide - h_at(g, z.x, z.y)
+    if depth > wade + 0.3 {
+        z.state = Z_DROWN
+        z.t = 1.8
+        g.zombies[i] = z
+        g.coins = g.coins + z_reward(kind)
+        g.drowned = g.drowned + 1u64
+        burst(mut g, z.x, z.y, g.tide + 0.1, 10u64, 0.75, 0.9, 0.95, 0.3)
+        return
+    }
+    let tx = z.x
+    let ty = z.y
+    let moving = false
+    if z.lure > 0.0 {
+        z.lure = z.lure - dt
+        let dx = z.lx - z.x
+        let dy = z.ly - z.y
+        if dx * dx + dy * dy > 1.6 {
+            let best = dx * dx + dy * dy
+            for j in 0..8u64 {
+                let n = step_ok(g, c, j, wade)
+                if n >= 0i64 {
+                    let nx = (n.to_u64() % N).to_f32() + 0.5
+                    let ny = (n.to_u64() / N).to_f32() + 0.5
+                    let d2 = (z.lx - nx) * (z.lx - nx) + (z.ly - ny) * (z.ly - ny)
+                    if d2 < best {
+                        best = d2
+                        tx = nx + z.ox
+                        ty = ny + z.oy
+                        moving = true
+                    }
+                }
+            }
+        }
+    } else {
+        let d = g.dist[kind * N * N + c]
+        if d == 0u32 {
+            g.hp = g.hp - z_dmg(kind)
+            sfx(mut g, 10u64)
+            g.shake = 0.35
+            z.state = Z_GONE
+            g.zombies[i] = z
+            burst(mut g, z.x, z.y, h_at(g, z.x, z.y) + 1.2, 14u64, 0.8, 0.15, 0.1, 0.35)
+            return
+        }
+        if d < INF {
+            let best = d
+            for j in 0..8u64 {
+                let n = step_ok(g, c, j, wade)
+                if n >= 0i64 {
+                    let nd = g.dist[kind * N * N + n.to_u64()]
+                    if nd < best {
+                        best = nd
+                        tx = (n.to_u64() % N).to_f32() + 0.5 + z.ox
+                        ty = (n.to_u64() / N).to_f32() + 0.5 + z.oy
+                        moving = true
+                    }
+                }
+            }
+        } else {
+            let best = g.hc[c] + 0.05
+            for j in 0..8u64 {
+                let n = nb(c, j)
+                if n >= 0i64 {
+                    let nc = n.to_u64()
+                    if (g.blocked[nc] == 0u8 || g.blocked[nc] >= 3u8) && g.hc[nc] > best {
+                        best = g.hc[nc]
+                        tx = (nc % N).to_f32() + 0.5 + z.ox
+                        ty = (nc / N).to_f32() + 0.5 + z.oy
+                        moving = true
+                    }
+                }
+            }
+        }
+    }
+    if moving {
+        let dx = tx - z.x
+        let dy = ty - z.y
+        let len = std.f32.sqrt(dx * dx + dy * dy)
+        if len > 0.02 {
+            let sp = z_speed(kind) * (if depth > 0.05 { 0.6 } else { 1.0 }) * (1.0 - 0.55 * std.f32.min(1.0, z.slow)) * (if z.root > 0.0 { 0.0 } else { 1.0 })
+            let stepl = std.f32.min(len, sp * dt)
+            z.x = z.x + dx / len * stepl
+            z.y = z.y + dy / len * stepl
+            let want = std.f32.atan2(dy, dx)
+            z.head = z.head + wrap_pi(want - z.head) * std.f32.min(1.0, dt * 7.0)
+            z.anim = z.anim + dt * sp * (if kind == 1u64 { 0.75 } else { 1.05 })
+        }
+    } else {
+        z.anim = z.anim + dt * 0.25
+    }
+    g.zombies[i] = z
+}

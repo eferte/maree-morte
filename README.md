@@ -62,16 +62,51 @@ Le rendu passe par Metal (`vendor/ui/mac`) et le son par AVFoundation (`mac/son_
 
 | Fichier | Rôle |
 | --- | --- |
-| `mesh.blood` | format `.bsm`, projection isométrique, éclairage, cuisson des sprites |
-| `monde.blood` | règles : marée, chemins, noyés, tours, vagues |
-| `rendu.blood` | terrain, eau, tri du peintre, effets |
-| `main.blood` | fenêtre, HUD, entrées |
+| `main.blood` | point d'entrée : chargement des assets, lancement de la fenêtre |
+| `banc.blood` | point d'entrée du banc d'essai |
 | `jeu_tests.blood` | tests des règles, de la rotation et simulation des marées |
+| **`donnees/`** | **tables d'équilibrage et textes : aucun calcul de jeu** |
+| `donnees/armes.blood` | armes : prix, portée, dégâts, cadence, paliers, déblocage |
+| `donnees/noyes.blood` | noyés : vie, vitesse, prime, dégâts à l'abbaye |
+| `donnees/vagues.blood` | marées : niveau de basse mer, durées, effectifs |
+| `donnees/economie.blood` | écus de départ, vie de l'abbaye, vente, surcoût, améliorations, reliquaires |
+| `donnees/decors.blood` | nombre de décors, vie des noyés par décor |
+| `donnees/textes.blood` | noms et descriptions des décors, des noyés et des armes |
+| **`etat/`** | **état partagé** |
+| `etat/jeu.blood` | constantes de grille, phases, structures, `Game` |
+| `etat/modeles.blood` | types des modèles 3D et des sprites |
+| **`regles/`** | **règles du jeu : n'appellent ni `rendu/` ni `app/`** |
+| `regles/terrain.blood` | hauteur, cases, lecture d'une carte (`load_map`) |
+| `regles/chemins.blood` | champ de distances vers l'abbaye, aperçu du parcours |
+| `regles/economie.blood` | prix, améliorations, reliquaires, niveaux, déblocages |
+| `regles/construction.blood` | poser, améliorer, vendre une tour, sonner la cloche |
+| `regles/noyes.blood` | apparition, déplacement, blessures |
+| `regles/tours.blood` | ligne de tir, choix de la cible, tir de chaque arme |
+| `regles/tirs.blood` | projectiles, particules, anneaux |
+| `regles/maree.blood` | phases d'une marée, pas de simulation (`update`) |
+| `regles/partie.blood` | messages, changement de décor, sauvegarde, recommencer |
+| `regles/bruit.blood` | bruit déterministe |
+| **`rendu/`** | **dessin de la scène** |
+| `rendu/mesh.blood` | format `.bsm`, projection isométrique, éclairage, cuisson des sprites |
+| `rendu/camera.blood` | rotation, inclinaison, projection écran, case survolée |
+| `rendu/primitives.blood` | triangles, rectangles, traits, taches |
+| `rendu/sol.blood` | relief fin, palette et motifs du sol par décor, éclairage |
+| `rendu/scene.blood` | sol, eau, tri du peintre (`render`) |
+| `rendu/sprites.blood` | émission des sprites, cartes d'arbres |
+| `rendu/decor.blood` | bâtiments, arbres, épaves, voiles, drapeaux |
+| `rendu/acteurs.blood` | noyés et tours |
+| `rendu/ambiance.blood` | fumées, faisceau du phare, oiseaux |
+| `rendu/effets.blood` | parcours, alertes, barre de vie, tirs, particules, jauge de marée |
+| `rendu/vignettes.blood` | vignettes des armes et des décors |
+| `rendu/arbres.blood` | cases de l'atlas des arbres, fichier généré |
+| **`app/`** | **fenêtre** |
+| `app/hud.blood` | HUD : panneau des armes, bandeaux, menus (`draw`) |
+| `app/entrees.blood` | messages de l'interface et leur traitement (`on`) |
+| `app/son.blood` | services audio, mixage |
 | `tools/build_assets.py` | script Blender qui produit `assets/` |
 | `tools/arbres_rendu.py` | script Blender : rend chêne, pin et saule (extension Modular Tree) sous 16 angles |
-| `tools/build_arbres.py` | assemble ces rendus dans `assets/arbres.png` et écrit `arbres.blood` |
+| `tools/build_arbres.py` | assemble ces rendus dans `assets/arbres.png` et écrit `rendu/arbres.blood` |
 | `tools/build_vignettes.py` | range les vignettes de terrain (`captures/vignettes/terrainN.jpg`) sous les arbres dans `assets/arbres.png` |
-| `arbres.blood` | cases de l'atlas des arbres, fichier généré |
 | `tools/capture.ps1` | capture de la fenêtre du jeu |
 
 ## Banc d'essai
@@ -154,7 +189,7 @@ Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour le
 
 Neuf terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, phare des brisants, chantier naval, pierres levées. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 30 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Avec un seul terrain ouvert, la partie démarre directement. La progression est gardée dans `progression.dat`, un fichier encodé.
 
-Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`monde.blood`).
+Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`rendu/sol.blood`).
 
 ## Icône
 
@@ -167,8 +202,8 @@ Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, 
 - `win/d3d12_win.c` : carte dédiée demandée (`DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE`), présentation sans attente de l'écran (`Present(0)`), chargement de `assets/sol<N>.jpg` par WIC (`bm_ground`), taille de fenêtre exposée (`bm_size`).
 - `win/shaders.hlsl` : triangles dessinés tels quels, sol plaqué sur texture (`meta.z == 1`), eau calculée par pixel (`meta.z == 2`). Après une retouche : `sh vendor/ui/win/build-dxil.sh` avec `dxc.exe` du SDK Windows dans le PATH.
 - `win/d3d12_win.c` et `win/shaders.hlsl` : tampon de profondeur pour les triangles (`meta.z` = mode sur 8 bits + profondeur sur 24 bits ; zéro = dessiné par-dessus tout).
-- Matériaux calculés par pixel (`bm_mat`, `meta.z == 3`) : 1 tuiles, 2 ardoise, 3 crépi, 4 pierre, 5 bois, 6 planches, 7 toile, 8 feuillage, 9 roche. `mat_of` (`mesh.blood`) choisit le matériau d'après la couleur de la face ; `mats_of` (`rendu.blood`) dit quels modèles en reçoivent.
-- Animations de décor dans `rendu.blood` : `sails` (ailes du moulin), `flag` (drapeau), `wreck_sail` (voile d'épave), `ambient` (fumée de trois cheminées, faisceau du phare, trois mouettes ou corbeaux dessinés par `bird`). L'écume du rivage est dans `bm_water`.
+- Matériaux calculés par pixel (`bm_mat`, `meta.z == 3`) : 1 tuiles, 2 ardoise, 3 crépi, 4 pierre, 5 bois, 6 planches, 7 toile, 8 feuillage, 9 roche. `mat_of` (`rendu/mesh.blood`) choisit le matériau d'après la couleur de la face ; `mats_of` (`rendu/sprites.blood`) dit quels modèles en reçoivent.
+- Animations de décor dans `rendu/decor.blood` : `sails` (ailes du moulin), `flag` (drapeau), `wreck_sail` (voile d'épave) ; dans `rendu/ambiance.blood` : `ambient` (fumée de trois cheminées, faisceau du phare, trois mouettes ou corbeaux dessinés par `bird`). L'écume du rivage est dans `bm_water`.
 - `gpu/abi.blood` : `tri_tex`, `tri_water`, `tri_depth`, `tri_solid_d`.
 
 Après une montée de version de Blood, refaire la copie depuis le cache et reporter ces changements.
@@ -177,7 +212,7 @@ Textures de sol : `python tools/build_sol.py assets [décor...]` (une minute par
 
 ## Sons
 
-`python tools/build_sons.py assets/sons` synthétise dix musiques (`air_calme0-4`, `air_assaut0-4`) : cinq airs calmes et cinq airs d'assaut, chacun avec sa tonalité, son tempo, ses accords et sa mélodie ; l'air change à chaque marée et les 25 bruitages. Le jeu les joue par l'API audio de Windows, déclarée en Blood dans `son.blood`. Touche J : musique. Touche B : bruitages. Les dix barrettes à côté de chaque bouton règlent le volume.
+`python tools/build_sons.py assets/sons` synthétise dix musiques (`air_calme0-4`, `air_assaut0-4`) : cinq airs calmes et cinq airs d'assaut, chacun avec sa tonalité, son tempo, ses accords et sa mélodie ; l'air change à chaque marée et les 25 bruitages. Le jeu les joue par l'API audio de Windows, déclarée en Blood dans `app/son.blood`. Touche J : musique. Touche B : bruitages. Les dix barrettes à côté de chaque bouton règlent le volume.
 
 ## Licence
 
