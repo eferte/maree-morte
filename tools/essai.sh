@@ -1,14 +1,14 @@
 #!/bin/sh
 # essai.sh - compile un exe muet, joue une suite de touches, capture build/h.png.
-# Usage : tools/essai.sh "w:2000" [recadrage 0|1] [decor 0-8] ; SANS_BARRE=1 cache la barre de vie.
+# Usage : tools/essai.sh "w:2000" [recadrage 0|1] [decor 0-8] ; SANS_BARRE=1 cache la barre de vie ; EXTRA='...' ajoute du code Blood au demarrage.
 cp main.blood build/main.bak
 cp rendu.blood build/rendu.bak
 if [ -n "$SANS_BARRE" ]; then sed -i 's/let jy = jy0 - 13.0 \* g.kz \* g.zoom/let jy = jy0 - 9000.0/' rendu.blood; fi
-python - "${3:-0}" <<'PY'
+python - "${3:-0}" "$EXTRA" <<'PY'
 import sys
 p="main.blood"; s=open(p,encoding="utf-8").read()
 a="        g.loaded = load_map(mut g, mb)"
-s=s.replace(a,a+"\n        g.music = false\n        g.sounds = false\n        set_scene(mut g, "+sys.argv[1]+"u64)",1)
+s=s.replace(a,a+"\n        g.music = false\n        g.sounds = false\n        set_scene(mut g, "+sys.argv[1]+"u64)\n        "+sys.argv[2],1)
 s=s.replace("g.menu = g.opened > 1u64 && !bench","g.menu = false",1)
 open(p,"w",encoding="utf-8").write(s)
 PY

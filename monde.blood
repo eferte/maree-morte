@@ -89,7 +89,7 @@ pub const KINDS: u64 = 16u64
     slow: f32 = 0.0, lure: f32 = 0.0, lx: f32 = 0.0, ly: f32 = 0.0, flash: f32 = 0.0,
     burn: f32 = 0.0, burnd: f32 = 0.0, root: f32 = 0.0,
 }
-@derive(Copy) pub struct Tower { kind: u64, cx: u64, cy: u64, cd: f32 = 0.0, aim: f32 = 0.0, anim: f32 = 0.0, bx: f32 = 0.0, by: f32 = 0.0, bz: f32 = 0.0 }
+@derive(Copy) pub struct Tower { kind: u64, cx: u64, cy: u64, cd: f32 = 0.0, aim: f32 = 0.0, anim: f32 = 0.0, bx: f32 = 0.0, by: f32 = 0.0, bz: f32 = 0.0, lvl: u64 = 0u64 }
 @derive(Copy) pub struct Shot { kind: u64, sx: f32, sy: f32, sz: f32, tx: f32, ty: f32, tz: f32, t: f32, dur: f32, dmg: f32, rad: f32 = 2.0 }
 @derive(Copy) pub struct Part { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, life: f32, max: f32, size: f32, r: f32, g: f32, b: f32 }
 @derive(Copy) pub struct Ring { x: f32, y: f32, t: f32, max: f32, rad: f32 }
@@ -124,6 +124,8 @@ pub struct Game {
     root: str = ""
     moved: bool = false
     route: Vec<u64> = []
+    ghost: i64 = -1i64
+    ghost_bad: bool = false
     wopen: Vec<bool> = []
     zombies: Vec<Zombie> = []
     towers: Vec<Tower> = []
@@ -167,8 +169,8 @@ pub struct Game {
     mvol: f32 = 0.0
     mmix: f32 = 0.0
     mset: u64 = 0u64
-    mlev: u64 = 7u64
-    slev: u64 = 7u64
+    mlev: u64 = 4u64
+    slev: u64 = 4u64
     sset: u64 = 99u64
     mci: u64 = 0u64
     mti: u64 = 0u64
@@ -244,8 +246,19 @@ pub fn t_name(k: u64) -> str {
         7u64 => "Filet", 8u64 => "Trébuchet", 9u64 => "Reliquaire", 10u64 => "Baliste", 11u64 => "Orgue", 12u64 => "Corne de brume", 13u64 => "Harpon", 14u64 => "Poix", _ => "Feu Saint-Elme",
     }
 }
-pub fn t_reach(t: Tower) -> f32 {
-    t_range(t.kind)
+pub const UPMAX: u64 = 2u64
+pub fn t_reach_at(k: u64, lvl: u64) -> f32 { if k == T_HERSE { t_range(k) } else { t_range(k) * (1.0 + 0.1 * lvl.to_f32()) } }
+pub fn t_reach(t: Tower) -> f32 { t_reach_at(t.kind, t.lvl) }
+pub fn t_up(t: Tower) -> f32 { 1.0 + 0.4 * t.lvl.to_f32() }
+pub fn up_cost(t: Tower) -> u64 { t_cost(t.kind) * (3u64 + 3u64 * t.lvl) / 4u64 }
+pub fn up_text(k: u64) -> str {
+    match k {
+        3u64 => "Portée +10 % · repos −20 %",
+        5u64 => "Dégâts +40 %",
+        7u64 => "Rayon +10 % · se retend 20 % plus vite",
+        9u64 => "Renfort +10 % · portée +10 %",
+        _ => "Dégâts +40 % · portée +10 %",
+    }
 }
 pub fn t_role(k: u64) -> str {
     match k {
@@ -276,13 +289,16 @@ pub fn t_stats(k: u64) -> str {
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > 10u64 { 3u64 * (g.towers.len() - 10u64) } else { 0u64 } }
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
 pub fn t_low(k: u64) -> bool { k == T_CLOCHE || k == T_HERSE || k == T_FILET }
-pub fn t_trap(k: u64) -> bool { k == T_HERSE || k == T_FILET }
 pub fn t_active(k: u64) -> bool { k == T_CLOCHE }
 pub fn t_unlock(k: u64) -> u64 { if k < 4u64 { 0u64 } else { (k - 3u64) * 5u64 } }
 pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
 pub fn unlocked(g: Game, k: u64) -> bool { g.bench || g.wave >= t_unlock(k) }
 pub fn t_act_cd(k: u64) -> f32 { match k { 3u64 => 20.0, _ => 60.0 } }
-pub fn t_paid(t: Tower) -> u64 { t_cost(t.kind) }
+pub fn t_paid(t: Tower) -> u64 {
+    let p = t_cost(t.kind)
+    for l in 0..t.lvl { p = p + t_cost(t.kind) * (3u64 + 3u64 * l) / 4u64 }
+    p
+}
 pub fn t_help(k: u64) -> str {
     match k {
         0u64 => "Arbalète — tir rapide sur un noyé à la fois. Bon marché, à poser en nombre.",
@@ -523,7 +539,7 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
                         let c = cy * N + cx
                         if shaped {
                             let cd = core_d(g, cx.to_f32() + 0.5, cy.to_f32() + 0.5)
-                            if cd < 0.15 { g.blocked[c] = 1u8 } else if cd < 2.0 && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
+                            if cd < 0.15 { g.blocked[c] = 1u8 } else if cd < 1.3 && g.blocked[c] == 0u8 { g.blocked[c] = 3u8 }
                         } else if std.f32.abs(dx) < 3.5 && dy > -4.2 && dy < 6.6 && g.blocked[c] == 0u8 {
                             g.blocked[c] = 3u8
                         }
@@ -532,7 +548,7 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
             }
             1u64 => {
                 mark(mut g, x, y, 1.6 * sc, 1u8)
-                let half = 2.0 * sc + 0.7
+                let half = 1.6 * sc + 0.55
                 for cy in 0..N {
                     for cx in 0..N {
                         let c = cy * N + cx
@@ -890,6 +906,27 @@ pub fn preview(mut g: Game) {
     flow(mut g)
 }
 
+pub fn ghost_tick(mut g: Game) {
+    let want = -1i64
+    if g.pick >= 0i64 && g.hov && g.phase == PH_BUILD && !g.menu {
+        let k = g.pick.to_u64()
+        let c = g.hy * N + g.hx
+        if !t_low(k) && can_build(g, k, c) { want = c.to_i64() }
+    }
+    if want == g.ghost { return }
+    g.ghost = want
+    g.ghost_bad = false
+    if want >= 0i64 {
+        let c = want.to_u64()
+        g.blocked[c] = 2u8
+        if island_ok(g) { preview(mut g) } else { g.ghost_bad = true }
+        g.blocked[c] = 0u8
+        if g.ghost_bad { preview(mut g) } else { flow(mut g) }
+    } else {
+        preview(mut g)
+    }
+}
+
 pub fn island_ok(g: Game) -> bool {
     let seen: Vec<u8> = Vec.filled<u8>(N * N, 0u8)
     let q: Vec<u64> = []
@@ -985,6 +1022,24 @@ pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
     true
 }
 
+pub fn upgrade(mut g: Game, i: u64) -> bool {
+    if i >= g.towers.len() { return false }
+    let t = g.towers[i]
+    if t.lvl >= UPMAX { return false }
+    let c = up_cost(t)
+    if g.coins < c {
+        sfx(mut g, 8u64)
+        say(mut g, "${t_name(t.kind)} : il manque ${c - g.coins} écus")
+        return false
+    }
+    g.coins = g.coins - c
+    g.towers[i].lvl = t.lvl + 1u64
+    g.towers[i].anim = std.f32.max(t.anim, 0.4)
+    sfx(mut g, 15u64)
+    g.rings.push(Ring { x: t.cx.to_f32() + 0.5, y: t.cy.to_f32() + 0.5, t: 0.0, max: 0.7, rad: 1.6 })
+    true
+}
+
 pub fn sell(mut g: Game, i: u64) {
     if i >= g.towers.len() { return }
     let t = g.towers[i]
@@ -1014,7 +1069,7 @@ pub fn ring_bell(mut g: Game, i: u64) {
     let bx = t.cx.to_f32() + 0.5
     let by = t.cy.to_f32() + 0.5
     let rad = t_reach(t)
-    g.towers[i].cd = t_act_cd(T_CLOCHE)
+    g.towers[i].cd = t_act_cd(T_CLOCHE) * (1.0 - 0.2 * t.lvl.to_f32())
     sfx(mut g, 4u64)
     g.towers[i].anim = 1.6
     g.rings.push(Ring { x: bx, y: by, t: 0.0, max: 1.4, rad })
@@ -1347,7 +1402,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
     let x = t.cx.to_f32() + 0.5
     let y = t.cy.to_f32() + 0.5
     let th = g.hc[t.cy * N + t.cx]
-    let mult = t_mult(g)
+    let mult = t_mult(g) * t_up(t)
     if t_active(t.kind) || t.kind == T_RELIQUAIRE || g.tide - th > 0.3 {
         g.towers[i] = t
         if t.kind == T_CLOCHE && t.cd <= 0.0 && g.tide - th <= 0.3 {
@@ -1363,11 +1418,11 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
     }
     for r in 0..g.towers.len() {
         let o = g.towers[r]
-        if o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - t.cx.to_f32(), o.cy.to_f32() - t.cy.to_f32()) < t_range(T_RELIQUAIRE) {
-            mult = mult * 1.25
+        if o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - t.cx.to_f32(), o.cy.to_f32() - t.cy.to_f32()) < t_reach(o) {
+            mult = mult * (1.25 + 0.1 * o.lvl.to_f32())
         }
     }
-    mult = std.f32.min(mult, t_mult(g) * 2.5)
+    mult = std.f32.min(mult, t_mult(g) * t_up(t) * 2.5)
     let base = t_reach(t)
     if t.kind == T_HERSE {
         for j in 0..g.zombies.len() {
@@ -1389,7 +1444,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
                 if z.state == Z_WALK && std.f32.hypot(z.x - x, z.y - y) < 1.2 { trig = true }
             }
             if trig {
-                t.cd = 14.0
+                t.cd = 14.0 * (1.0 - 0.2 * t.lvl.to_f32())
                 sfx(mut g, 17u64)
                 t.anim = 3.0
                 g.rings.push(Ring { x, y, t: 0.0, max: 0.6, rad: base })

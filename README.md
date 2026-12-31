@@ -41,7 +41,8 @@ Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 | clic droit, Échap | annuler |
 | clic droit glissé | déplacer la vue |
 | M | lancer la marée basse |
-| X, S | vendre, sonner la cloche : sur la tour survolée, sinon sur la tour sélectionnée |
+| Clic sur une tour | ouvre son menu : améliorer ou vendre |
+| U, X | améliorer, vendre : sur la tour survolée, sinon sur la tour sélectionnée |
 | Clic sur une tour | la sélectionne |
 | F | vitesse ×1, ×2, ×3 |
 | Q, E | tourner la vue au clavier |
@@ -69,6 +70,22 @@ Un second exe ouvre le jeu avec toutes les armes débloquées, les écus illimit
 
 ```powershell
 blood build zombies.banc.main --release -o build/banc.exe
+```
+
+## Vérifier
+
+Après une retouche du code : types et règles du langage, puis les tests, puis les conseils de style.
+
+```powershell
+blood check
+```
+
+```powershell
+blood test
+```
+
+```powershell
+blood lint
 ```
 
 ## Les assets
@@ -113,7 +130,7 @@ Une arme se débloque toutes les 5 marées. Un niveau toutes les 10 marées : to
 | 61 | Feu Saint-Elme | éclair qui saute de noyé en noyé |
 
 
-Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Vendre (X) rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
+Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Un clic sur une tour posée ouvre un menu à côté d'elle. Améliorer : trois niveaux, chaque niveau ajoute 40 % de dégâts et 10 % de portée, pour 75 % puis 150 % du prix de base. Vendre rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
 
 ## Décors
 

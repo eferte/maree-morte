@@ -381,6 +381,18 @@ pub fn pick_cell(mut g: Game) {
     }
 }
 
+pub const CTXW: f32 = 216.0
+pub const CTXH: f32 = 142.0
+
+pub fn ctx_box(g: Game) -> (f32, f32, bool) {
+    if g.sel < 0i64 || g.sel.to_u64() >= g.towers.len() || g.menu || g.phase >= 5u64 { return (0.0, 0.0, false) }
+    let t = g.towers[g.sel.to_u64()]
+    let (sx, sy) = scr(g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 1.0)
+    let off = 1.1 * g.zoom + 12.0
+    let x = if sx + off + CTXW > g.w - 8.0 { sx - off - CTXW } else { sx + off }
+    (std.f32.max(SIDE + 8.0, x), std.f32.clamp(sy - CTXH * 0.5, 60.0, std.f32.max(60.0, g.h - 74.0 - CTXH)), true)
+}
+
 pub fn tower_at(g: Game, cx: u64, cy: u64) -> i64 {
     let r: i64 = -1i64
     for i in 0..g.towers.len() {
@@ -1209,8 +1221,9 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
             let y = (c / N).to_f32() + 0.5
             let (sx, sy) = scr(g, x, y, std.f32.max(g.hc[c], g.tide) + 0.1)
             let ph = std.f32.rem_euclid(g.time * 1.4 - i.to_f32() * 0.33, 3.0)
-            let a = if ph < 1.0 { 0.9 } else { 0.4 }
-            diamond(mut g.out, sx, sy, 0.28 * zoom, 0.16 * zoom, rgba(1.0, 0.6, 0.15, a * pulse))
+            let bw = std.f32.max(1.6, 0.05 * zoom)
+            diamond(mut g.out, sx, sy, 0.28 * zoom + bw * 1.75, 0.16 * zoom + bw, rgba(1.0, 1.0, 1.0, if ph < 1.0 { 0.95 } else { 0.6 }))
+            diamond(mut g.out, sx, sy, 0.28 * zoom, 0.16 * zoom, rgba(1.0, 0.62, 0.1, if ph < 1.0 { 1.0 } else { 0.75 + 0.2 * pulse }))
         }
     }
     for i in 0..g.wrecks.len() {
@@ -1239,16 +1252,33 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
         let c = if i >= hpn { rgba(0.2, 0.22, 0.25, 1.0) } else if hpn > 12u64 { rgba(0.35, 0.85, 0.4, 1.0) } else if hpn > 5u64 { rgba(1.0, 0.68, 0.15, 1.0) } else { rgba(1.0, 0.2, 0.15, 0.7 + 0.3 * std.f32.sin(g.time * 8.0)) }
         rect(mut g.out, x, jy, sw, sh, c)
     }
+    for i in 0..g.towers.len() {
+        let t = g.towers[i]
+        if t.lvl > 0u64 {
+            let (px, py) = scr(g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 0.05)
+            let d = std.f32.max(3.0, 0.13 * g.zoom)
+            let y = py + 0.3 * g.zoom
+            for l in 0..t.lvl {
+                let x = px + (l.to_f32() - (t.lvl - 1u64).to_f32() * 0.5) * d * 1.7
+                rect(mut g.out, x - d * 0.5 - 1.0, y - 1.0, d + 2.0, d + 2.0, rgba(0.1, 0.07, 0.02, 0.9))
+                rect(mut g.out, x - d * 0.5, y, d, d, rgba(1.0, 0.8, 0.3, 1.0))
+            }
+        }
+    }
     if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() {
         let t = g.towers[g.sel.to_u64()]
         let rad = t_reach(t)
         ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, rad, 2.0, rgba(1.0, 0.95, 0.6, 0.85))
+        let (bx, by, bok) = ctx_box(g)
+        if bok && t.lvl < UPMAX && t.kind != T_HERSE && g.mx >= bx && g.mx <= bx + CTXW && g.my >= by + 30.0 && g.my <= by + 72.0 {
+            ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, t_reach_at(t.kind, t.lvl + 1u64), 1.6, rgba(0.5, 0.95, 1.0, 0.8))
+        }
         cell_quad(mut g, t.cx, t.cy, rgba(1.0, 0.95, 0.6, 0.3))
     }
     if g.hov && g.phase != PH_WON && g.phase != PH_LOST {
         if g.pick >= 0i64 {
             let kind = g.pick.to_u64()
-            let ok = can_build(g, kind, g.hy * N + g.hx) && g.coins >= price(g, kind)
+            let ok = can_build(g, kind, g.hy * N + g.hx) && g.coins >= price(g, kind) && !(g.ghost_bad && g.ghost == (g.hy * N + g.hx).to_i64())
             let c = if ok { rgba(0.3, 1.0, 0.4, 0.45) } else { rgba(1.0, 0.25, 0.2, 0.45) }
             cell_quad(mut g, g.hx, g.hy, c)
             ground_ring(mut g, g.hx.to_f32() + 0.5, g.hy.to_f32() + 0.5, t_range(kind), 1.6, if ok { rgba(0.8, 1.0, 0.8, 0.8) } else { rgba(1.0, 0.6, 0.6, 0.6) })

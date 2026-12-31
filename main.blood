@@ -24,6 +24,7 @@ namespace zombies
     Rot { d: u64 }
     Pan { dx: f32, dy: f32 }
     Sell
+    Up
     Ring
     Cancel
     Restart
@@ -85,10 +86,6 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let btn_off = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(26u8, 32u8, 38u8, 1.0)), color: .Some(dim), pad: ui.Insets.xy(12.0, 7.0), radius: 6.0, font: ui.Font { size_pt: 14.0 },
     })
-    let btn_on = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(176u8, 120u8, 40u8, 1.0)), hover_bg: .Some(ui.Color.srgb(200u8, 140u8, 50u8, 1.0)),
-        color: .Some(white), pad: ui.Insets.xy(12.0, 7.0), radius: 6.0, font: ui.Font { size_pt: 14.0 },
-    })
     let go = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(36u8, 120u8, 150u8, 1.0)), hover_bg: .Some(ui.Color.srgb(50u8, 150u8, 185u8, 1.0)),
         color: .Some(white), pad: ui.Insets.xy(14.0, 7.0), radius: 6.0, font: ui.Font { size_pt: 14.0 },
@@ -104,7 +101,6 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let small = v.style(ui.Style { color: .Some(ui.Color.srgb(150u8, 168u8, 180u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
     let small_off = v.style(ui.Style { color: .Some(ui.Color.srgb(92u8, 102u8, 110u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
     let title = v.style(ui.Style { color: .Some(ui.Color.srgb(150u8, 168u8, 180u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
-    let keycap = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 20u8, 28u8, 1.0)), color: .Some(ui.Color.srgb(170u8, 186u8, 196u8, 1.0)), radius: 4.0, border_w: 1.0, border: .Some(ui.Color.srgb(60u8, 78u8, 90u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
     let seg_on = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 200u8, 80u8, 1.0)), radius: 2.0 })
     let seg_off = v.style(ui.Style { bg: .Some(ui.Color.srgb(40u8, 54u8, 66u8, 1.0)), radius: 2.0 })
     let detail = v.style(ui.Style { bg: .Some(ui.Color.srgb(18u8, 28u8, 38u8, 1.0)), radius: 8.0, border_w: 1.0, border: .Some(ui.Color.srgb(60u8, 78u8, 90u8, 1.0)) })
@@ -114,6 +110,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     })
     let wide_off = v.style(ui.Style { bg: .Some(ui.Color.srgb(26u8, 32u8, 38u8, 1.0)), radius: 6.0 })
     let wide_go = v.style(ui.Style { bg: .Some(ui.Color.srgb(36u8, 120u8, 150u8, 1.0)), hover_bg: .Some(ui.Color.srgb(50u8, 150u8, 185u8, 1.0)), radius: 6.0 })
+    let ctx = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 20u8, 28u8, 0.95)), radius: 10.0, border_w: 1.0, border: .Some(ui.Color.srgb(255u8, 200u8, 80u8, 0.8)) })
     let trk = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 32u8, 42u8, 1.0)), radius: 5.0 })
     let trk_th = v.style(ui.Style { bg: .Some(ui.Color.srgb(120u8, 146u8, 164u8, 1.0)), hover_bg: .Some(ui.Color.srgb(160u8, 186u8, 204u8, 1.0)), radius: 5.0 })
     let ended = g.phase == 5u64 || g.phase == 6u64
@@ -181,20 +178,10 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 v.col("detail", ui.Box { gap: 6.0, h: .Fixed(DETAIL), pad: ui.Insets.all(10.0), style: detail }) { mut v =>
                     if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() {
                         let t = g.towers[g.sel.to_u64()]
-                        v.text("n", t_name(t.kind), gold)
+                        v.text("n", "${t_name(t.kind)} · niveau ${t.lvl + 1u64}", gold)
                         v.text("s", t_stats(t.kind), small)
-                        if t_active(t.kind) && t.kind != T_CLOCHE {
-                            let verb = "Sonner (S)"
-                            v.row("ring", ui.Box { align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if t.cd > 0.0 { wide_off } else { wide_go } }) { mut v =>
-                                v.on_click(Msg.Ring)
-                                v.text("l", if t.cd > 0.0 { "Repos : ${t.cd.to_u64() + 1u64} s" } else { verb }, if t.cd > 0.0 { lab_off } else { lab })
-                            }
-                        }
-                        v.row("sell", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: wide }) { mut v =>
-                            v.on_click(Msg.Sell)
-                            v.text("l", "Vendre (X)  +${t_paid(t) * 6u64 / 10u64}", lab)
-                            coin(mut v, "c", g.time, 14.0, false)
-                        }
+                        if t.lvl > 0u64 { v.text("u", "Améliorée : dégâts +${t.lvl * 40u64} %, portée +${t.lvl * 10u64} %", small) }
+                        v.text("k", "U améliore, X vend, Échap ferme le menu.", small)
                     } else if g.pick >= 0i64 {
                         let k = g.pick.to_u64()
                         v.text("h", t_help(k), lab)
@@ -205,10 +192,10 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         if hv >= 0i64 {
                             let ht = g.towers[hv.to_u64()]
                             v.text("n", t_name(ht.kind), gold)
-                            v.text("h", "${t_stats(ht.kind)}. Cliquez-la pour la sélectionner, X la vend.", small)
+                            v.text("h", "${t_stats(ht.kind)}. Cliquez-la pour l'améliorer ou la vendre.", small)
                         } else {
                             v.text("n", "Aucune sélection", gold)
-                            v.text("h", "Choisissez une arme dans la liste pour la poser. Survolez une tour posée : X la vend.", small)
+                            v.text("h", "Choisissez une arme dans la liste pour la poser. Cliquez une tour posée pour l'améliorer ou la vendre.", small)
                         }
                     }
                 }
@@ -271,6 +258,37 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 }
             }
         }
+        let (cmx, cmy, cmok) = ctx_box(g)
+        if cmok {
+            let t = g.towers[g.sel.to_u64()]
+            let top = t.lvl >= UPMAX
+            let poor = g.coins < up_cost(t)
+            v.col("ctxl", ui.Box { h: .Fill }) { mut v =>
+                v.row("y", ui.Box { h: .Fixed(cmy) }, |mut _v| {})
+                v.row("r", ui.Box { h: .Hug }) { mut v =>
+                    v.row("x", ui.Box { w: .Fixed(cmx), h: .Fixed(1.0) }, |mut _v| {})
+                    v.col("ctx", ui.Box { w: .Fixed(CTXW), h: .Fixed(CTXH), gap: 6.0, pad: ui.Insets.all(10.0), style: ctx }) { mut v =>
+                        v.row("hd", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                            v.text("n", t_name(t.kind), gold)
+                            for i in 0..(UPMAX + 1u64) {
+                                v.row("p${i}", ui.Box { w: .Fixed(9.0), h: .Fixed(9.0), style: if i <= t.lvl { seg_on } else { seg_off } }, |mut _v| {})
+                            }
+                        }
+                        v.row("up", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: if top || poor { wide_off } else { wide_go } }) { mut v =>
+                            if !top { v.on_click(Msg.Up) }
+                            v.text("l", if top { "Niveau maximum" } else { "Améliorer  ${up_cost(t)}" }, if top || poor { lab_off } else { lab })
+                            if !top { coin(mut v, "c", g.time, 14.0, poor) }
+                        }
+                        v.text("e", if top { "Cette arme est au plus haut niveau" } else { up_text(t.kind) }, small)
+                        v.row("sell", ui.Box { gap: 6.0, align: .Center, justify: .Center, pad: ui.Insets.xy(10.0, 8.0), style: wide }) { mut v =>
+                            v.on_click(Msg.Sell)
+                            v.text("l", "Vendre  +${t_paid(t) * 6u64 / 10u64}", lab)
+                            coin(mut v, "c", g.time + 0.5, 14.0, false)
+                        }
+                    }
+                }
+            }
+        }
         if g.unlock > 0.0 && !g.menu && g.opened > 1u64 {
             let s = g.opened - 1u64
             v.col("ulv", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
@@ -322,7 +340,9 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
             ui.Reply<Msg>.Send(Msg.Start)
         } else {
             let inside = e.x < SIDE
-            let inhud = inside || (e.y > e.rect.h - 64.0 && e.x < SIDE + 1000.0) || (e.y < 54.0 && e.x < SIDE + 900.0)
+            let (bx, by, bok) = ctx_box(g)
+            let inctx = bok && e.x >= bx && e.x <= bx + CTXW && e.y >= by && e.y <= by + CTXH
+            let inhud = inside || inctx || (e.y > e.rect.h - 64.0 && e.x < SIDE + 1000.0) || (e.y < 54.0 && e.x < SIDE + 900.0)
             match e.kind {
                 ui.InputKind.Up { button } => if button == ui.Button.Left { ui.Reply<Msg>.Send(Msg.LUp) } else { ui.Reply<Msg>.Send(Msg.RUp) },
                 ui.InputKind.Cancel => ui.Reply<Msg>.Send(Msg.Drop),
@@ -364,6 +384,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 101u32 }, none, Msg.Rot { d: 1u64 })
     v.key(ui.KeyIn.Char { ch: 120u32 }, none, Msg.Sell)
     v.key(ui.KeyIn.Char { ch: 115u32 }, none, Msg.Ring)
+    v.key(ui.KeyIn.Char { ch: 117u32 }, none, Msg.Up)
     v.key(ui.KeyIn.Left, none, Msg.Pan { dx: 60.0, dy: 0.0 })
     v.key(ui.KeyIn.Right, none, Msg.Pan { dx: -60.0, dy: 0.0 })
     v.key(ui.KeyIn.Up, none, Msg.Pan { dx: 0.0, dy: 60.0 })
@@ -409,9 +430,10 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             if !g.menu { for i in 0..n { update(mut g, step * pace / 4.0) } }
             if g.save {
                 g.save = false
-                let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.opened))?; true } catch { _ => false }
+                let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.opened))?; true } catch { std.sys.IoError => false }
             }
             pick_cell(mut g)
+            ghost_tick(mut g)
             let sz = Sol.size()
             if sz > 0u32 { resize(mut g, (sz / 65536u32).to_f32(), (sz % 65536u32).to_f32()) }
             let ppt = KX * g.zoom * 1.5
@@ -466,7 +488,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
                 let ti = tower_at(g, g.hx, g.hy)
                 if ti >= 0i64 {
                     g.pick = -1i64
-                    g.sel = ti
+                    g.sel = if g.sel == ti { -1i64 } else { ti }
                 } else if g.pick >= 0i64 {
                     let _ = try_build(mut g, g.pick.to_u64(), c)
                 } else {
@@ -566,6 +588,10 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             let i = target(g)
             if i >= 0i64 { sell(mut g, i.to_u64()) }
         }
+        Msg.Up => {
+            let i = target(g)
+            if i >= 0i64 { let _ = upgrade(mut g, i.to_u64()) }
+        }
         Msg.Ring => {
             let i = target(g)
             if i >= 0i64 { ring_bell(mut g, i.to_u64()) }
@@ -577,10 +603,8 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
     }
 }
 
-fn read_file(name: str) -> Vec<u8> needs { std.sys.Fs } { read_at("", name) }
-
 fn read_at(root: str, name: str) -> Vec<u8> needs { std.sys.Fs } {
-    try { std.sys.Fs.read("${root}assets/${name}")? } catch { _ => [] }
+    try { std.sys.Fs.read("${root}assets/${name}")? } catch { std.sys.IoError => [] }
 }
 
 pub fn main() -> u8 {
@@ -608,7 +632,7 @@ pub fn start(bench: bool) -> u8 needs { std.sys.Fs, ui.WindowHost, Mci, Sol } {
         for sc in 0..SCENES { g.solok.push(read_at(root, "sol${sc}.jpg").len() > 0u64) }
         g.soltex = g.solok[0u64]
         g.treeok = read_at(root, "arbres.png").len() > 0u64
-        let sv: Vec<u8> = try { std.sys.Fs.read("${root}progression.dat")? } catch { _ => [] }
+        let sv: Vec<u8> = try { std.sys.Fs.read("${root}progression.dat")? } catch { std.sys.IoError => [] }
         g.opened = save_read(sv)
         if bench { g.opened = SCENES }
         g.menu = g.opened > 1u64 && !bench
