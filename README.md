@@ -88,6 +88,14 @@ blood test
 blood lint
 ```
 
+## Distribuer
+
+Le script compile le jeu, puis range l'exe, `assets/` et les licences dans `dist/MareeMortelle/` et en fait `dist/MareeMortelle.zip` (environ 156 Mo). Le joueur décompresse l'archive et lance `mareemortelle.exe`. Windows seulement.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/distribuer.ps1
+```
+
 ## Les assets
 
 ```powershell
