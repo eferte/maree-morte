@@ -1267,13 +1267,13 @@ def smooth(a, b, x):
 
 SCENES = [
     dict(file="carte.bin", p=2.0, ax=1.0, ay=1.0, warp=1.0, bars=BARS, nb=10, seed=11),
-    dict(file="carte1.bin", bays=[(262, 11.5, 11.0, 6.5)], top=9.5, p=3.0, ax=0.95, ay=0.72, warp=0.4, bars=[(8, 3.5), (172, 2.9), (215, 2.2), (322, 1.5), (90, 1.0)], nb=6, grand=16, petit=70, grid=1.5, seed=21, noise=13),
+    dict(file="carte1.bin", bays=[(262, 11.5, 11.0, 6.5)], top=9.5, p=3.0, ax=1.04, ay=0.88, warp=0.4, bars=[(8, 3.5), (172, 2.9), (215, 2.2), (322, 1.5), (90, 1.0)], nb=6, grand=16, petit=70, grid=1.5, seed=21, noise=13),
     dict(file="carte2.bin", top=7.5, amp=0.12, terr=2, p=6.0, ax=0.95, ay=0.8, warp=0.18, bars=[(0, 3.5), (180, 2.9), (270, 2.2), (55, 1.5), (125, 1.0)], nb=9, grand=7, petit=22, seed=31, noise=17),
     dict(file="carte3.bin", top=7.6, amp=0.35, p=3.5, ax=0.95, ay=0.9, warp=0.55, bars=[(40, 3.5), (130, 2.9), (220, 2.2), (310, 1.5), (355, 1.0)], nb=6, grand=10, petit=34, seed=41, noise=19),
-    dict(file="carte4.bin", bays=[(84, 13.5, 11.0, 5.5), (277, 14.0, 10.0, 5.0)], p=3.2, ax=0.86, ay=0.86, warp=0.3, bars=[(45, 3.5), (135, 2.9), (225, 2.2), (315, 1.5), (180, 1.0)], nb=8, grand=12, petit=20, seed=51, noise=23),
-    dict(file="carte5.bin", bays=[(100, 11.5, 11.0, 6.5), (232, 13.5, 6.0, 3.0)], top=8.6, amp=0.5, p=3.0, ax=0.97, ay=0.72, warp=0.7, bars=[(15, 3.5), (165, 2.9), (195, 2.2), (345, 1.5), (270, 1.0)], nb=8, grand=8, petit=14, seed=61, noise=29),
+    dict(file="carte4.bin", bays=[(84, 13.5, 11.0, 5.5), (277, 14.0, 10.0, 5.0)], p=3.2, ax=0.98, ay=0.98, warp=0.3, bars=[(45, 3.5), (135, 2.9), (225, 2.2), (315, 1.5), (180, 1.0)], nb=8, grand=12, petit=20, seed=51, noise=23),
+    dict(file="carte5.bin", bays=[(100, 11.5, 11.0, 6.5), (232, 13.5, 6.0, 3.0)], top=8.6, amp=0.5, p=3.0, ax=1.05, ay=0.88, warp=0.7, bars=[(15, 3.5), (165, 2.9), (195, 2.2), (345, 1.5), (270, 1.0)], nb=8, grand=8, petit=14, seed=61, noise=29),
     dict(file="carte6.bin", top=10.2, amp=0.9, p=2.6, ax=0.9, ay=0.84, warp=0.9, bars=[(30, 3.5), (100, 2.9), (200, 2.2), (250, 1.5), (320, 1.0)], nb=4, grand=8, petit=34, seed=71, noise=31),
-    dict(file="carte7.bin", bays=[(298, 12.5, 11.0, 5.5), (42, 15.0, 9.0, 4.5)], top=7.2, amp=0.15, p=3.6, ax=0.97, ay=0.78, warp=0.25, bars=[(350, 3.5), (190, 2.9), (90, 2.2), (150, 1.5), (240, 1.0)], nb=7, grand=9, petit=18, seed=81, noise=37),
+    dict(file="carte7.bin", bays=[(298, 12.5, 11.0, 5.5), (42, 15.0, 9.0, 4.5)], top=7.2, amp=0.15, p=3.6, ax=1.05, ay=0.92, warp=0.25, bars=[(350, 3.5), (190, 2.9), (90, 2.2), (150, 1.5), (240, 1.0)], nb=7, grand=9, petit=18, seed=81, noise=37),
     dict(file="carte8.bin", top=9.0, amp=0.6, p=2.2, ax=0.92, ay=0.92, warp=0.8, bars=[(70, 3.5), (290, 2.9), (10, 2.2), (180, 1.5), (125, 1.0)], nb=6, grand=18, petit=44, seed=91, noise=41),
 ]
 
