@@ -1336,8 +1336,9 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
             let (ax, ay) = scr(g, s.sx + (s.tx - s.sx) * f0, s.sy + (s.ty - s.sy) * f0, s.sz + (s.tz - s.sz) * f0)
             let (bx, by) = scr(g, s.sx + (s.tx - s.sx) * f, s.sy + (s.ty - s.sy) * f, s.sz + (s.tz - s.sz) * f)
             line(mut g.out, ax, ay, bx, by, 2.2, rgba(0.95, 0.92, 0.8, 0.95))
-        } else if s.kind == 3u64 {
-            let a = 1.0 - f
+        } else if s.kind == 3u64 && s.t >= 0.0 {
+            let a = 1.0 - f * f
+            let wd = std.f32.max(2.2, 0.075 * zoom)
             let (px, py) = scr(g, s.sx, s.sy, s.sz)
             let (ex, ey) = scr(g, s.tx, s.ty, s.tz)
             let nx = -(ey - py)
@@ -1351,12 +1352,13 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
                 let (mx, my) = scr(g, qx, qy, s.sz + (s.tz - s.sz) * u)
                 let cx = mx + nx * j
                 let cy = my + ny * j
-                line(mut g.out, px, py, cx, cy, 5.0, rgba(0.45, 0.7, 1.0, 0.35 * a))
-                line(mut g.out, px, py, cx, cy, 1.8, rgba(0.9, 0.97, 1.0, 0.95 * a))
+                line(mut g.out, px, py, cx, cy, wd * 3.4, rgba(0.35, 0.6, 1.0, 0.45 * a))
+                line(mut g.out, px, py, cx, cy, wd, rgba(0.92, 0.98, 1.0, a))
                 px = cx
                 py = cy
             }
-            blob(mut g.out, ex, ey, 0.5 * zoom, 0.5 * zoom, 0.7, 0.9, 1.0, 0.6 * a)
+            blob(mut g.out, ex, ey, 0.85 * zoom, 0.85 * zoom, 0.7, 0.9, 1.0, 0.8 * a)
+        } else if s.kind == 3u64 {
         } else {
             let x = s.sx + (s.tx - s.sx) * f
             let y = s.sy + (s.ty - s.sy) * f

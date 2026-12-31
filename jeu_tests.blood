@@ -248,6 +248,14 @@ test "nouvelles armes" {
             let y = (c / N).to_f32() + 0.5
             let d = if kind == T_TREBUCHET { 8.0 } else if (kind == T_HERSE || kind == T_FILET) { 0.3 } else { 3.0 }
             dummy(mut g, x + d, y)
+            if kind == T_ELME {
+                g.zombies.push(Zombie { kind: 0u64, x: x + d + 1.5, y, ox: 0.0, oy: 0.0, hp: 100000.0, maxhp: 100000.0, state: Z_WALK })
+                g.zombies.push(Zombie { kind: 0u64, x: x + d + 0.75, y: y + 1.3, ox: 0.0, oy: 0.0, hp: 100000.0, maxhp: 100000.0, state: Z_WALK })
+                g.zombies.push(Zombie { kind: 0u64, x: x + d + 12.0, y, ox: 0.0, oy: 0.0, hp: 100000.0, maxhp: 100000.0, state: Z_WALK })
+                run_tower(mut g, 6.0)
+                for q in 0..3u64 { assert g.zombies[q].hp < 99990.0 }
+                assert g.zombies[3u64].hp > 99999.0
+            }
             if kind == T_RELIQUAIRE {
                 let c2 = first_site(g, T_ARBALETE)
                 for q in 0..(N * N) {
