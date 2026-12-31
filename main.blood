@@ -10,7 +10,7 @@ namespace zombies
     LUp
     Drop
     RUp
-    Wheel { d: f32 }
+    Wheel { d: f32, precise: bool }
     List { d: i64 }
     Music
     Sounds
@@ -371,7 +371,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         ui.Reply<Msg>.Send(Msg.RDown { x: e.x, y: e.y })
                     }
                 }
-                ui.InputKind.Wheel { dx, dy, precise } => if inside { ui.Reply<Msg>.Send(Msg.List { d: if dy < 0.0 { -1i64 } else { 1i64 } }) } else { ui.Reply<Msg>.Send(Msg.Wheel { d: dy }) },
+                ui.InputKind.Wheel { dx, dy, precise } => if inside { ui.Reply<Msg>.Send(Msg.List { d: if dy < 0.0 { -1i64 } else { 1i64 } }) } else { ui.Reply<Msg>.Send(Msg.Wheel { d: dy, precise }) },
                 _ => ui.Reply<Msg>.Pass,
             }
         }
@@ -561,8 +561,10 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             let most = (KINDS - list_vis(g)).to_i64()
             g.ltop = std.num.clamp(std.num.min(g.ltop.to_i64(), most) + d, 0i64, most).to_u64()
         }
-        Msg.Wheel { d } => {
-            let k: f32 = if d < 0.0 { 1.12 } else { 0.893 }
+        Msg.Wheel { d, precise } => {
+            // Molette : un cran = un pas de 12 %. Trackpad (défilement fin, pincement) : zoom proportionnel
+            // au geste, 40 points valant un cran. Un déplacement nul ne change rien.
+            let k: f32 = if precise { std.f32.exp(-d * 0.002833) } else if d < 0.0 { 1.12 } else if d > 0.0 { 0.893 } else { 1.0 }
             let z = std.f32.clamp(g.zoom * k, 9.0, 90.0)
             let f = z / g.zoom
             g.panx = g.panx * f

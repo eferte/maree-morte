@@ -438,26 +438,265 @@ static inline float tri_edge_cov(float d, float2 e, float sgn, float aa, bool sh
     return (d > 0.0f || (d == 0.0f && tl)) ? 1.0f : 0.0f;
 }
 
+// Maree Mortelle : bruit, eau et materiaux calcules par pixel (portes de win/shaders.hlsl).
+static inline float bm_h21(float2 p) {
+    p = fract(p * float2(123.34f, 456.21f));
+    p += dot(p, p + 45.32f);
+    return fract(p.x * p.y);
+}
+
+static inline float bm_vn(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * (3.0f - 2.0f * f);
+    return mix(mix(bm_h21(i), bm_h21(i + float2(1.0f, 0.0f)), f.x), mix(bm_h21(i + float2(0.0f, 1.0f)), bm_h21(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+static inline float4 bm_water(float2 P, float d, float t, float3 tint) {
+    float n = bm_vn(P * 0.42f + t * float2(0.22f, 0.10f)) * bm_vn(P * 0.95f + t * float2(-0.17f, 0.26f));
+    float m = bm_vn(P * 2.3f + t * float2(0.31f, -0.2f)) * bm_vn(P * 3.7f + t * float2(-0.27f, 0.33f));
+    float fine = bm_vn(P * 9.0f + t * float2(0.5f, 0.35f)) * bm_vn(P * 13.0f - t * float2(0.45f, 0.4f));
+    float edge = min(min(P.x, P.y), min(56.0f - P.x, 56.0f - P.y));
+    float ke = smoothstep(0.0f, 5.0f, edge);
+    float dd = mix(6.0f, d + 0.06f * (m - 0.25f), ke);
+    if (dd <= 0.0f) { return float4(0.0f, 0.0f, 0.0f, 0.0f); }
+    float3 deep = float3(0.0103f, 0.0685f, 0.1329f);
+    float3 mid = float3(0.030f, 0.220f, 0.290f);
+    float3 shal = float3(0.1746f, 0.5395f, 0.4564f);
+    float kd = smoothstep(0.0f, 2.6f, dd);
+    float3 c = mix(shal, mid, smoothstep(0.0f, 0.9f, dd));
+    c = mix(c, deep, smoothstep(0.5f, 2.6f, dd));
+    c *= 0.86f + 0.5f * n + 0.22f * (m - 0.25f);
+    float cw = bm_vn(P * 1.6f + float2(m, n) * 1.5f + t * 0.12f);
+    float caus = pow(1.0f - abs(cw * 2.0f - 1.0f), 6.0f) * (1.0f - smoothstep(0.3f, 1.8f, dd));
+    c += float3(0.10f, 0.16f, 0.13f) * caus;
+    float2 Pa = float2(P.x + P.y, (P.x - P.y) * 3.4f);
+    float swell = bm_vn(Pa * 0.33f + t * float2(0.10f, 0.05f)) + 0.5f * bm_vn(Pa * 0.9f - t * float2(0.16f, 0.07f));
+    c *= 0.84f + 0.2f * swell;
+    float w1 = bm_vn(Pa * 2.1f + t * float2(0.45f, 0.12f));
+    float w2 = bm_vn(Pa * 3.7f - t * float2(0.30f, 0.22f));
+    c *= 0.93f + 0.28f * (w1 * w2);
+    float a = min(0.97f, 0.30f + dd * 0.42f) * smoothstep(0.0f, 0.14f, dd);
+    float fn = bm_vn(P * 4.1f + t * float2(0.4f, -0.3f)) * 0.6f + fine * 1.6f;
+    float along = bm_vn(P * 0.55f + 11.0f);
+    float sw = 0.5f + 0.5f * sin(t * 1.1f + along * 9.0f);
+    float reach = 0.10f + 0.34f * sw * sw;
+    float shore = max(0.0f, 1.0f - dd / reach) * smoothstep(0.0f, 0.02f, dd) * (0.45f + 0.9f * fn) * (0.55f + 0.6f * sw);
+    float lace = smoothstep(0.55f, 0.8f, bm_vn(P * 6.0f + t * float2(0.15f, -0.1f)) + 0.25f * fine) * (1.0f - smoothstep(reach, reach * 2.2f, dd)) * (1.0f - sw) * 0.5f;
+    shore = saturate(shore + lace);
+    float ph = dd * 9.0f + t * 0.9f + n * 5.0f;
+    float lines = smoothstep(0.80f, 0.98f, sin(ph)) * (1.0f - smoothstep(0.15f, 1.1f, dd)) * smoothstep(0.25f, 0.7f, fn);
+    float foam = saturate(shore + 0.55f * lines);
+    c = mix(c, float3(0.86f, 0.93f, 0.93f), foam * 0.85f);
+    a = max(a, foam * 0.6f);
+    a = mix(a, 1.0f, max(1.0f - ke, smoothstep(2.2f, 3.4f, dd)));
+    c *= tint;
+    return float4(c * a, a);
+}
+
+static inline float3 bm_mat(float2 uv, float2 fw, float3 base, uint m) {
+    float f = max(max(fw.x, fw.y), 1e-5f);
+    float k = 1.0f;
+    float3 hue = float3(1.0f, 1.0f, 1.0f);
+    float cell = 0.2f;
+    if (m == 1u) {
+        cell = 0.17f;
+        float row = uv.y / 0.21f;
+        float r = floor(row);
+        float fr = row - r;
+        float col = uv.x / 0.17f + 0.5f * fmod(abs(r), 2.0f);
+        float ci = floor(col);
+        float fc = col - ci;
+        float h = bm_h21(float2(ci, r));
+        float lip = smoothstep(0.0f, 0.22f, fr);
+        float gap = smoothstep(0.0f, 0.12f, fc) * smoothstep(1.0f, 0.88f, fc);
+        k = (0.80f + 0.40f * h) * (0.55f + 0.45f * lip) * (0.78f + 0.22f * gap) * (0.92f + 0.18f * fr) * 1.08f;
+        hue = float3(1.0f, 0.92f + 0.16f * bm_h21(float2(r, ci)), 0.9f + 0.2f * h);
+    } else if (m == 2u) {
+        cell = 0.15f;
+        float row = uv.y / 0.17f;
+        float r = floor(row);
+        float fr = row - r;
+        float col = uv.x / 0.15f + 0.5f * fmod(abs(r), 2.0f);
+        float ci = floor(col);
+        float fc = col - ci;
+        float h = bm_h21(float2(ci, r));
+        k = (0.82f + 0.36f * h) * (0.6f + 0.4f * smoothstep(0.0f, 0.2f, fr)) * (0.82f + 0.18f * smoothstep(0.0f, 0.1f, fc)) * 1.08f;
+        hue = float3(0.95f + 0.1f * h, 1.0f, 1.0f + 0.1f * bm_h21(float2(r, ci)));
+    } else if (m == 3u) {
+        cell = 0.12f;
+        float n1 = bm_vn(uv * 2.6f);
+        float n2 = bm_vn(uv * 9.0f + 7.0f);
+        float n3 = bm_vn(uv * 31.0f);
+        k = (0.86f + 0.16f * n1 + 0.10f * n2 + 0.08f * n3) * (0.80f + 0.20f * smoothstep(0.0f, 0.7f, uv.y));
+    } else if (m == 4u) {
+        cell = 0.3f;
+        float row = uv.y / 0.34f;
+        float r = floor(row);
+        float fr = row - r;
+        float col = uv.x / 0.58f + 0.5f * fmod(abs(r), 2.0f) + 0.3f * bm_h21(float2(r, 3.0f));
+        float ci = floor(col);
+        float fc = col - ci;
+        float h = bm_h21(float2(ci, r));
+        float mortar = smoothstep(0.0f, 0.09f, fr) * smoothstep(1.0f, 0.91f, fr) * smoothstep(0.0f, 0.05f, fc) * smoothstep(1.0f, 0.95f, fc);
+        float grain = bm_vn(uv * 14.0f) * 0.5f + bm_vn(uv * 37.0f) * 0.5f;
+        k = (0.84f + 0.26f * h) * (0.66f + 0.34f * mortar) * (0.9f + 0.2f * grain) * 1.04f;
+        hue = float3(1.0f + 0.06f * (h - 0.5f), 1.0f, 1.0f - 0.08f * (h - 0.5f));
+    } else if (m == 8u) {
+        cell = 0.3f;
+        float n1 = bm_vn(uv * 3.0f);
+        float row = uv.y / 0.26f + 0.5f * bm_vn(float2(uv.x * 3.5f, 7.0f));
+        float fr = row - floor(row);
+        float streak = bm_vn(float2(uv.x * 26.0f, uv.y * 6.0f + floor(row) * 3.1f));
+        float tuft = bm_vn(uv * 11.0f + 5.0f);
+        k = (0.55f + 0.62f * fr) * (0.74f + 0.5f * streak) * (0.8f + 0.4f * n1) * (0.85f + 0.3f * tuft) * 1.08f;
+        hue = float3(0.85f + 0.45f * streak * fr, 1.0f, 0.75f + 0.3f * tuft);
+    } else if (m == 9u) {
+        cell = 0.5f;
+        float n1 = bm_vn(uv * 1.3f);
+        float n2 = bm_vn(uv * 3.7f + 4.0f);
+        float n3 = bm_vn(uv * 11.0f);
+        float n4 = bm_vn(uv * 31.0f);
+        float pit = smoothstep(0.6f, 0.85f, bm_vn(uv * 17.0f + 2.0f));
+        float lichen = smoothstep(0.55f, 0.75f, bm_vn(uv * 2.6f + 20.0f) + 0.2f * n3);
+        k = (0.5f + 0.55f * n1 + 0.4f * n2 + 0.2f * n3 + 0.12f * n4) * (1.0f - 0.22f * pit) * 0.92f;
+        hue = mix(float3(1.05f, 1.0f, 0.93f), float3(0.8f, 1.0f, 0.62f), lichen * 0.55f);
+    } else if (m == 6u) {
+        cell = 0.13f;
+        float row = uv.y / 0.17f;
+        float r = floor(row);
+        float fr = row - r;
+        float col = uv.x / 1.7f + bm_h21(float2(r, 7.0f));
+        float ci = floor(col);
+        float fc = col - ci;
+        float h = bm_h21(float2(ci, r));
+        float h2 = bm_h21(float2(r, ci + 3.0f));
+        float joint = smoothstep(0.0f, 0.10f, fr) * smoothstep(1.0f, 0.92f, fr) * smoothstep(0.0f, 0.015f, fc);
+        float gr = bm_vn(float2(uv.x * 3.0f + h * 9.0f, uv.y * 46.0f));
+        k = (0.74f + 0.46f * h) * (0.55f + 0.45f * joint) * (0.88f + 0.24f * gr) * 1.1f;
+        hue = float3(1.0f, 0.93f + 0.12f * h2, 0.82f + 0.3f * h2);
+    } else if (m == 7u) {
+        cell = 0.1f;
+        float fs = fract(uv.x / 0.55f);
+        float seam = smoothstep(0.0f, 0.05f, fs) * smoothstep(1.0f, 0.95f, fs);
+        k = (0.86f + 0.14f * bm_vn(uv * 1.7f) + 0.08f * bm_vn(uv * 9.0f) + 0.05f * bm_vn(uv * float2(60.0f, 60.0f))) * (0.84f + 0.16f * seam);
+        hue = float3(1.0f, 1.0f - 0.05f * bm_vn(uv * 0.9f + 4.0f), 1.0f - 0.14f * bm_vn(uv * 0.9f + 4.0f));
+    } else {
+        cell = 0.1f;
+        float gr = 0.5f * bm_vn(uv * float2(4.0f, 34.0f)) + 0.5f * bm_vn(uv * float2(34.0f, 4.0f));
+        k = 0.82f + 0.36f * gr;
+    }
+    float lod = saturate((cell / f - 1.5f) / 3.0f);
+    return base * mix(float3(1.0f, 1.0f, 1.0f), k * hue, lod);
+}
+
+struct TriVOut {
+    float4 pos       [[position]];
+    float2 pt;
+    uint   iid       [[flat]];
+    float4 col;
+    uint   fast      [[flat]];
+    float4 tint      [[flat]];
+};
+
 // One 64-byte Gouraud-shaded triangle over its padded bounding quad for analytical edge AA.
-vertex QuadVOut tri_vs(
+// Maree Mortelle : un triangle sans clip ni bord adouci (meta.y & 56 == 56) est dessine tel quel,
+// avec profondeur (meta.z >> 8) et mode (meta.z & 255 : 1 sol, 2 eau, 3 materiau).
+vertex TriVOut tri_vs(
     uint vid [[vertex_id]], uint iid [[instance_id]],
     device const TriInst *tris [[buffer(0)]], constant FrameUniforms &u [[buffer(1)]]
 ) {
     device const TriInst &t = tris[iid];
     float2 lo = min(t.a, min(t.b, t.c)) - 1.5f, hi = max(t.a, max(t.b, t.c)) + 1.5f;
     float2 c[6] = { { lo.x, lo.y }, { hi.x, lo.y }, { lo.x, hi.y }, { hi.x, lo.y }, { hi.x, hi.y }, { lo.x, hi.y } };
-    float2 pt = c[vid];
-    float2 ndc = to_ndc_pt(pt, u.viewport_pt);
-    return QuadVOut { float4(ndc, 0.0f, 1.0f), pt, iid };
+    TriVOut out;
+    out.pt = c[vid];
+    out.col = float4(0.0f);
+    out.fast = 0u;
+    out.tint = float4(1.0f, 1.0f, 1.0f, 0.0f);
+    uint cix = t.meta.x;
+    if ((t.meta.y & 56u) == 56u && !(cix != 0xFFFFFFFFu && cix < 16384u)) {
+        out.fast = 1u;
+        if (vid == 0u) { out.pt = t.a; out.col = float4(t.ink_a); }
+        else if (vid == 1u) { out.pt = t.b; out.col = float4(t.ink_b); }
+        else { out.pt = t.c; out.col = float4(t.ink_c); }
+    }
+    uint mode = t.meta.z & 255u;
+    uint dq = t.meta.z >> 8u;
+    float nz = 0.0f;
+    if (dq != 0u) {
+        float off = 0.0f;
+        if (out.fast == 1u) {
+            if (mode == 0u) {
+                int ob = (int(t.meta.w << 16u)) >> 16;
+                int oc = (int(t.meta.w)) >> 16;
+                off = (vid == 0u) ? 0.0f : ((vid == 1u) ? float(ob) : float(oc)) / 256.0f;
+            } else {
+                off = out.col.a;
+            }
+        }
+        nz = saturate(0.5f - ((float(dq) / 16777215.0f) * 600.0f - 300.0f + off) / 600.0f);
+    }
+    if (mode == 2u) {
+        out.fast = 3u;
+        uint tw = t.meta.w;
+        float dusk = float(tw >> 24u) / 255.0f;
+        out.tint = float4(1.0f - 0.30f * dusk, 1.0f - 0.20f * dusk, 1.0f - 0.02f * dusk, float(tw & 0xFFFFFFu) / 4096.0f);
+    }
+    if (mode == 3u) {
+        out.fast = 4u;
+        uint tw = t.meta.w;
+        float3 sq = float3(float(tw & 255u), float((tw >> 8u) & 255u), float((tw >> 16u) & 255u)) / 255.0f;
+        out.tint = float4(sq * sq, float(tw >> 24u));
+    }
+    if (mode == 1u) {
+        out.fast = 2u;
+        uint tw = t.meta.w;
+        out.tint = float4(float(tw & 255u), float((tw >> 8u) & 255u), float((tw >> 16u) & 255u), float(tw >> 24u) * (170.0f / 255.0f)) / 170.0f;
+    }
+    out.pos = float4(to_ndc_pt(out.pt, u.viewport_pt), nz, 1.0f);
+    out.iid = iid;
+    return out;
 }
 
 fragment float4 tri_fs(
-    QuadVOut in                  [[stage_in]],
+    TriVOut in                   [[stage_in]],
     device const TriInst *tris   [[buffer(0)]],
     constant FrameUniforms &u    [[buffer(1)]],
     device const ClipRect *clips [[buffer(2)]],
-    constant float2 &target_px   [[buffer(4)]]
+    constant float2 &target_px   [[buffer(4)]],
+    texture2d<float> ground_tex  [[texture(0)]],
+    texture2d<float> tree_tex    [[texture(1)]]
 ) {
+    constexpr sampler bm_samp(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+    float2 fwuv = fwidth(in.col.xy);
+    if (in.fast == 4u && in.tint.a > 14.5f) {
+        float4 tc = tree_tex.sample(bm_samp, in.col.xy);
+        float ta = saturate((tc.a - 0.3f) / 0.4f);
+        if (ta <= 0.02f) discard_fragment();
+        return float4(ign_dither_srgb(in.pos.xy, float4(tc.rgb * in.tint.rgb * ta, ta)), ta);
+    }
+    if (in.fast == 4u) {
+        float3 mc = bm_mat(in.col.xy, fwuv, in.tint.rgb, uint(in.tint.a + 0.5f));
+        return float4(ign_dither_srgb(in.pos.xy, float4(mc, 1.0f)), 1.0f);
+    }
+    if (in.fast == 3u) {
+        float4 w = bm_water(in.col.xy * 56.0f, in.col.z, in.tint.a, in.tint.rgb);
+        if (w.a <= 0.0005f) discard_fragment();
+        return float4(ign_dither_srgb(in.pos.xy, w), w.a);
+    }
+    if (in.fast == 2u) {
+        float3 tc = ground_tex.sample(bm_samp, in.col.xy).rgb;
+        float kw = in.tint.a * saturate((tc.g - max(tc.r, tc.b)) * 9.0f);
+        float grey = (tc.r + tc.g + tc.b) * 0.36f;
+        tc = mix(tc, float3(grey), 0.7f * kw) * (1.0f - 0.22f * kw);
+        tc *= in.col.z * in.tint.rgb;
+        return float4(ign_dither_srgb(in.pos.xy, float4(tc, 1.0f)), 1.0f);
+    }
+    if (in.fast != 0u) {
+        if (in.col.a <= 0.0005f) discard_fragment();
+        return float4(ign_dither_srgb(in.pos.xy, in.col), in.col.a);
+    }
     device const TriInst &t = tris[in.iid];
     float2 pt = frag_pt(in.pos, u.viewport_pt, target_px, u.scale);
     float aa = 0.5f / max(u.scale, 1.0f);

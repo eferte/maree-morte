@@ -33,6 +33,16 @@ blood build zombies.main -o build/mareemortelle.exe
 
 Le jeu se lance depuis le dossier du projet : il lit `assets/`.
 
+### macOS
+
+Sur Mac (Apple Silicon), le script construit `build/Marée Mortelle.app`, qui se lance par double-clic :
+
+```sh
+sh tools/app_mac.sh
+```
+
+Le rendu passe par Metal (`vendor/ui/mac`) et le son par AVFoundation (`mac/son_mac.m`). L'application garde la progression dans `~/Library/Application Support/Marée Mortelle`. Au trackpad : deux doigts ou pincement pour zoomer.
+
 | Touche | Action |
 | --- | --- |
 | 1 à 4 | choisir arbalète, bombarde, salière, cloche |

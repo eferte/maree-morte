@@ -5668,6 +5668,8 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
 
     MTLRenderPipelineColorAttachmentDescriptor *color = pd.colorAttachments[0];
     color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+    // Maree Mortelle : les passes de l'interface portent un tampon de profondeur.
+    if (pass != PIPE_BLUR) pd.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
     if (pass != PIPE_BLUR) {
         // Premultiplied source-over except for the dual-source mask of vibrancy
         // quads (punch a hole) and the alpha of a frosted composite.
@@ -5889,6 +5891,7 @@ bool ui_metal_register_material(
         MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
         pd.vertexFunction = vert;
         pd.fragmentFunction = frag;
+        pd.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
         MTLRenderPipelineColorAttachmentDescriptor *color = pd.colorAttachments[0];
         color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
         color.blendingEnabled = YES;
@@ -6265,15 +6268,162 @@ static void draw_images(UiMetal *m, id<MTLRenderPipelineState> image_pso, id<MTL
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Maree Mortelle : texture de sol et atlas des arbres (bm_ground), taille de fenetre (bm_size),
+// tampon de profondeur des triangles. Equivalent Metal des ajouts de win/d3d12_win.c.
+// ---------------------------------------------------------------------------------------------
+static struct { int want; int up; int have; int ok; uint32_t lod; uint32_t slot[3]; } g_bm = { -1, 0, -1, 0, 0u, { 0u, 0u, 0u } };
+static struct { int tried; int ok; uint32_t slot[3]; } g_bmt = { 0, 0, { 0u, 0u, 0u } };
+static uint32_t g_bm_size = 0u;
+
+uint32_t bm_ground(uint32_t scene, uint32_t lod, uint32_t up) {
+    g_bm.want = (int)scene;
+    g_bm.up = (int)up;
+    g_bm.lod = lod > 2u ? 2u : lod;
+    if (g_bm.have != (int)scene) return 0u;
+    return g_bm.ok ? 1u : 2u;
+}
+
+uint32_t bm_size(void) { return g_bm_size; }
+
+// Decode en RGBA 8 bits sRGB, alpha non premultiplie, premiere ligne en haut (comme WIC).
+static uint8_t *bm_load_rgba(NSString *path, uint32_t *w, uint32_t *h) {
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
+    if (!src) return NULL;
+    CGImageRef img = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+    CFRelease(src);
+    if (!img) return NULL;
+    size_t ww = CGImageGetWidth(img), hh = CGImageGetHeight(img);
+    uint8_t *px = NULL;
+    if (ww > 0 && hh > 0 && ww <= 8192 && hh <= 8192) {
+        px = (uint8_t *)calloc(ww * hh, 4u);
+        CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef ctx = px && cs ? CGBitmapContextCreate(px, ww, hh, 8, ww * 4u, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big) : NULL;
+        if (ctx) {
+            CGContextSetBlendMode(ctx, kCGBlendModeCopy);
+            CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)ww, (CGFloat)hh), img);
+            CGContextRelease(ctx);
+            for (size_t i = 0; i < ww * hh; i++) {
+                uint8_t *q = px + i * 4u;
+                uint32_t a = q[3];
+                if (a != 0u && a != 255u) {
+                    for (int k = 0; k < 3; k++) { uint32_t v = (q[k] * 255u + a / 2u) / a; q[k] = (uint8_t)(v > 255u ? 255u : v); }
+                }
+            }
+            *w = (uint32_t)ww;
+            *h = (uint32_t)hh;
+        } else {
+            free(px);
+            px = NULL;
+        }
+        if (cs) CGColorSpaceRelease(cs);
+    }
+    CGImageRelease(img);
+    return px;
+}
+
+// Trois niveaux de detail, chacun la moitie du precedent ; libere `px`.
+static int bm_lods(UiMetal *m, uint8_t *px, uint32_t w, uint32_t h, uint32_t *slot) {
+    int ok = 1;
+    for (uint32_t l = 0u; l < 3u; l++) {
+        uint32_t s = ui_metal_upload_image(m, slot[l], px, (uint64_t)w * h * 4u, w, h);
+        if (s == 0u) { ok = 0; break; }
+        slot[l] = s;
+        if (l == 2u || w < 2u || h < 2u) break;
+        uint32_t nw = w / 2u, nh = h / 2u;
+        for (uint32_t y = 0u; y < nh; y++) {
+            for (uint32_t x = 0u; x < nw; x++) {
+                const uint8_t *a = px + ((size_t)(2u * y) * w + 2u * x) * 4u;
+                const uint8_t *b = a + (size_t)w * 4u;
+                uint8_t *o = px + ((size_t)y * nw + x) * 4u;
+                for (uint32_t k = 0u; k < 4u; k++) o[k] = (uint8_t)((a[k] + a[k + 4u] + b[k] + b[k + 4u] + 2u) / 4u);
+            }
+        }
+        w = nw;
+        h = nh;
+    }
+    free(px);
+    return ok;
+}
+
+static void bm_sync(UiMetal *m) {
+    g_bm_size = ((uint32_t)m->width_pt << 16) | ((uint32_t)m->height_pt & 0xFFFFu);
+    if (g_bm.want >= 0 && !g_bmt.tried) {
+        g_bmt.tried = 1;
+        uint32_t tw = 0u, th = 0u;
+        uint8_t *tp = bm_load_rgba(g_bm.up ? @"../assets/arbres.png" : @"assets/arbres.png", &tw, &th);
+        if (tp) g_bmt.ok = bm_lods(m, tp, tw, th, g_bmt.slot);
+    }
+    if (g_bm.want < 0 || g_bm.want == g_bm.have) return;
+    g_bm.have = g_bm.want;
+    g_bm.ok = 0;
+    uint32_t w = 0u, h = 0u;
+    uint8_t *px = bm_load_rgba([NSString stringWithFormat:@"%@assets/sol%d.jpg", g_bm.up ? @"../" : @"", g_bm.want], &w, &h);
+    if (!px) return;
+    g_bm.ok = bm_lods(m, px, w, h, g_bm.slot);
+}
+
+static struct {
+    id<MTLDepthStencilState> ds_on, ds_off;
+    id<MTLTexture> tex[2];
+    bool on;
+} g_bmd;
+
+// Toutes les passes de l'interface portent un tampon de profondeur (les pipelines le declarent) ;
+// seuls les triangles de la passe de base (`clear`) y sont testes et ecrits.
+static void bm_depth_attach(UiMetal *m, MTLRenderPassDescriptor *rpd, id<MTLTexture> target, uint32_t ix, bool clear) {
+    g_bmd.on = false;
+    if (!target) return;
+    if (!g_bmd.ds_on) {
+        MTLDepthStencilDescriptor *dd = [MTLDepthStencilDescriptor new];
+        dd.depthCompareFunction = MTLCompareFunctionLessEqual;
+        dd.depthWriteEnabled = YES;
+        g_bmd.ds_on = [m->device newDepthStencilStateWithDescriptor:dd];
+        MTLDepthStencilDescriptor *off = [MTLDepthStencilDescriptor new];
+        off.depthCompareFunction = MTLCompareFunctionAlways;
+        off.depthWriteEnabled = NO;
+        g_bmd.ds_off = [m->device newDepthStencilStateWithDescriptor:off];
+    }
+    id<MTLTexture> z = g_bmd.tex[ix];
+    if (!z || z.width != target.width || z.height != target.height) {
+        MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:target.width height:target.height mipmapped:NO];
+        td.usage = MTLTextureUsageRenderTarget;
+        td.storageMode = MTLStorageModePrivate;
+        z = [m->device newTextureWithDescriptor:td];
+        g_bmd.tex[ix] = z;
+        if (!z) return;
+    }
+    rpd.depthAttachment.texture = z;
+    rpd.depthAttachment.loadAction = clear ? MTLLoadActionClear : MTLLoadActionDontCare;
+    rpd.depthAttachment.storeAction = MTLStoreActionDontCare;
+    rpd.depthAttachment.clearDepth = 1.0;
+    g_bmd.on = clear && g_bmd.ds_on && g_bmd.ds_off;
+}
+
+static void bm_bind(UiMetal *m, id<MTLRenderCommandEncoder> enc) {
+    uint32_t s = g_bm.ok ? g_bm.slot[g_bm.lod] : 0u;
+    uint32_t t = g_bmt.ok ? g_bmt.slot[g_bm.lod] : 0u;
+    id<MTLTexture> ground = (s >= 1u && s <= MAX_IMAGES) ? m->images[s - 1u] : nil;
+    id<MTLTexture> tree = (t >= 1u && t <= MAX_IMAGES) ? m->images[t - 1u] : nil;
+    // Une texture toujours liee : un mode sans sa texture echantillonne l'autre, jamais le vide.
+    if (ground || tree) {
+        [enc setFragmentTexture:ground ? ground : tree atIndex:0];
+        [enc setFragmentTexture:tree ? tree : ground atIndex:1];
+    }
+}
+
 static void draw_tris(UiMetal *m, id<MTLRenderPipelineState> tri_pso, id<MTLRenderCommandEncoder> enc, uint32_t ri, uint32_t start, uint32_t count, const FrameUniforms *u) {
     if (count == 0) return;
     [enc setRenderPipelineState:tri_pso];
+    if (g_bmd.on) [enc setDepthStencilState:g_bmd.ds_on];
+    bm_bind(m, enc);
     [enc setVertexBuffer:m->slots[ri].tris.buffer offset:0 atIndex:0];
     [enc setVertexBytes:u length:sizeof(*u) atIndex:1];
     [enc setFragmentBuffer:m->slots[ri].tris.buffer offset:0 atIndex:0];
     [enc setFragmentBytes:u length:sizeof(*u) atIndex:1];
     [enc setFragmentBuffer:m->slots[ri].clips.buffer offset:0 atIndex:2];
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:count baseInstance:start];
+    if (g_bmd.on) [enc setDepthStencilState:g_bmd.ds_off];
 }
 
 static void draw_strokes(UiMetal *m, id<MTLRenderPipelineState> stroke_pso, id<MTLRenderCommandEncoder> enc, uint32_t ri, uint32_t start, uint32_t count, const FrameUniforms *u) {
@@ -6458,9 +6608,10 @@ static bool encode_frame_passes(
     rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
     // Clear to alpha=0 so macOS NSVisualEffectView vibrancy shines through sidebar!
     rpd.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 0.0);
+    bm_depth_attach(m, rpd, target_tex, 0u, true);
 
     id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rpd];
-    if (!enc) return false;
+    if (!enc) { g_bmd.on = false; return false; }
     bind_target_px(enc, target_tex, &u);
 
     draw_layer(
@@ -6473,6 +6624,7 @@ static bool encode_frame_passes(
         0u, f->base_g_count,
         f->base_max_band, f->base_band_mask, &m->slots[ri].base_bands
     );
+    g_bmd.on = false;
     if (frost && ensure_blur_textures(m)) {
         // Close the base pass, blur it at half-point resolution (three spacings, both directions),
         // then reopen the target and lay the blur inside each frosted quad before the overlay draws.
@@ -6490,6 +6642,7 @@ static bool encode_frame_passes(
         op.colorAttachments[0].texture = target_tex;
         op.colorAttachments[0].loadAction = MTLLoadActionLoad;
         op.colorAttachments[0].storeAction = MTLStoreActionStore;
+        bm_depth_attach(m, op, target_tex, 0u, false);
         enc = [cb renderCommandEncoderWithDescriptor:op];
         if (!enc) return false;
         bind_target_px(enc, target_tex, &u);
@@ -6515,6 +6668,7 @@ static bool encode_frame_passes(
         orpd.colorAttachments[0].loadAction = MTLLoadActionClear;
         orpd.colorAttachments[0].storeAction = MTLStoreActionStore;
         orpd.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 0.0);
+        bm_depth_attach(m, orpd, overlay_tex, 1u, false);
         enc = [cb renderCommandEncoderWithDescriptor:orpd];
         if (!enc) return false;
         bind_target_px(enc, overlay_tex, &u);
@@ -6887,6 +7041,7 @@ uint64_t ui_metal_render_frame(
     // Without a queue and its permits every frame would wait forever for a signal nothing sends.
     if (!m->queue || !m->inflight) return 0;
     @autoreleasepool {
+        bm_sync(m);
         bool use_offscreen = m->headless || offscreen_only;
         m->frame_offscreen = use_offscreen;
         m->frame_atlas_reset = false;
