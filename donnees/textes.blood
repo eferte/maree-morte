@@ -11,7 +11,7 @@ pub fn mode_help(m: u64) -> str {
 pub fn mission_name(i: u64) -> str {
     match i {
         0u64 => "Premières marées", 1u64 => "Dix bras", 2u64 => "Sans arbalète", 3u64 => "Mortes-eaux, vives-eaux", 4u64 => "La mer pour alliée",
-        5u64 => "Six tours", 6u64 => "Le feu", 7u64 => "Chantier fragile", 8u64 => "Artillerie", 9u64 => "Bourse plate",
+        5u64 => "Huit tours", 6u64 => "Le feu", 7u64 => "Chantier fragile", 8u64 => "Artillerie", 9u64 => "Bourse plate",
         10u64 => "Grand coefficient", 11u64 => "Un trait, un noyé", 12u64 => "Dix tours", 13u64 => "La horde", _ => "La marée du siècle",
     }
 }

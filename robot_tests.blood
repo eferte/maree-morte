@@ -255,6 +255,29 @@ fn bot2_play(mut g: Game, max: u64) -> u64 {
 fn bot_apply(mut g: Game, a: u64) -> bool {
     let k = a / 10000u64
     let at = a % 10000u64
+    if k == 97u64 {
+        // Remplacer : vendre la tour la moins chere, puis rebatir au mieux (utile quand le nombre de tours est limite).
+        let lo = 0u64
+        for t in 1..g.towers.len() { if t_paid(g.towers[t]) < t_paid(g.towers[lo]) { lo = t } }
+        let was = g.towers[lo].kind
+        sell(mut g, lo)
+        let banned: Vec<u64> = []
+        let out: Vec<u64> = []
+        let b = bot_routes(mut g)
+        // Rebatir la plus chere des meilleures places que la bourse permet : a nombre de tours limite,
+        // la puissance par tour compte plus que le rapport au prix.
+        let _ = bot2_step(mut g, mut banned, b, false, mut out)
+        let pick = 0u64
+        let cost = 0u64
+        for i in 0..out.len() {
+            let kk = out[i] / 10000u64
+            if kk < KINDS && kk != T_SALIERE && price(g, kk) > cost && g.coins >= price(g, kk) {
+                cost = price(g, kk)
+                pick = out[i]
+            }
+        }
+        return cost > t_cost(was) && try_build(mut g, pick / 10000u64, pick % 10000u64)
+    }
     if k == 98u64 { upgrade(mut g, at) } else { try_build(mut g, k, at) }
 }
 
@@ -266,7 +289,7 @@ fn bot_assets(g: Game) -> f32 {
 
 // Joue la maree qui vient sur une copie, avec un autre tirage que la vraie partie.
 // Note : points de vie gardes, puis a quel point les noyes se sont approches, puis la bourse.
-fn bot_sim(g: Game, seed: u64) -> f32 {
+fn bot_sim(g: Game, seed: u64) -> (f32, i64) {
     let h = g.clone()
     h.rng = std.rand.seeded(seed)
     launch(mut h)
@@ -285,7 +308,7 @@ fn bot_sim(g: Game, seed: u64) -> f32 {
         }
         steps = steps + 1u64
     }
-    h.hp.to_f32() * 1000.0 - close * 8.0 + h.coins.to_f32() + 0.9 * bot_assets(h) - (if h.phase == PH_LOST { 50000.0 } else { 0.0 })
+    (h.hp.to_f32() * 1000.0 - close * 8.0 + h.coins.to_f32() + 0.9 * bot_assets(h) - (if h.phase == PH_LOST { 50000.0 } else { 0.0 }), h.hp)
 }
 
 // Candidats : le meilleur emplacement de chaque arme selon le robot 2, la meilleure amelioration,
@@ -328,6 +351,7 @@ fn bot_cands(mut g: Game, b: BotRoutes) -> Vec<u64> {
             from = i
         }
     }
+    if g.sc.max_towers > 0u64 && g.towers.len() >= g.sc.max_towers && g.coins >= 150u64 { out.push(97u64 * 10000u64) }
     let turn = g.towers.len()
     for q in 0..std.num.min(6u64, ends.len()) {
         let c = ends[(q + turn) % ends.len()]
@@ -344,19 +368,23 @@ fn bot3_build(mut g: Game) {
     let b = bot_routes(mut g)
     let n = 0u64
     let go = true
-    while go && n < 8u64 {
+    let most = 8u64 + g.coins / 150u64   // une grosse bourse de depart demande beaucoup d'achats
+    while go && n < most {
         n = n + 1u64
         let seed = 1000u64 + g.wave * 31u64 + n
-        let base = bot_sim(g, seed)
+        let (base, base_hp) = bot_sim(g, seed)
+        let leak = base_hp < g.hp
         let cands = bot_cands(mut g, b)
-        let best = base
+        // Sans fuite : n'acheter que ce qui ameliore la note. Avec fuite : acheter le meilleur candidat
+        // meme s'il ne suffit pas seul, sinon le robot reste bourse pleine devant une grosse maree.
+        let best: f32 = if leak { -1000000000.0 } else { base + 0.5 }
         let pick: u64 = 0u64
         let found = false
         for i in 0..cands.len() {
             let h = g.clone()
             if bot_apply(mut h, cands[i]) {
-                let s = bot_sim(h, seed)
-                if s > best + 0.5 {
+                let (s, _) = bot_sim(h, seed)
+                if s > best {
                     best = s
                     pick = cands[i]
                     found = true
