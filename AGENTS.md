@@ -20,6 +20,9 @@ Le compilateur n'impose pas ces couches : c'est une convention à respecter. Le 
 ## Où faire quoi
 
 - Changer un prix, des dégâts, une cadence, une portée, un déblocage : `donnees/armes.blood`. Puis mettre à jour la ligne de `t_stats` dans `donnees/textes.blood` (chiffres écrits à la main) et le tableau « Niveaux » du `README.md`.
+- Ajouter ou changer un mode de jeu (bientôt une mission) : un champ de `Scenario` et une valeur dans `scenario()` (`donnees/scenarios.blood`). Les règles lisent `g.sc`, jamais `g.mode`, qui n'est que le choix fait au menu.
+- Progression (terrains ouverts, missions réussies) : uniquement par `scene_open`, `open_scene`, `save_bytes`, `save_read` (`regles/partie.blood`).
+- État d'une case : constantes `B_*` (`etat/jeu.blood`) et `passable` (`regles/terrain.blood`), jamais un chiffre nu.
 - Changer les noyés ou la difficulté des marées : `donnees/noyes.blood`, `donnees/vagues.blood`. Écus de départ, vente, améliorations, reliquaires : `donnees/economie.blood`.
 - Ajouter une arme : identifiant `T_*` et lignes de chaque table dans `donnees/armes.blood` et `donnees/textes.blood` (monter `KINDS`), comportement dans `tower_tick` (`regles/tours.blood`), dessin dans `draw_tower` (`rendu/acteurs.blood`), modèle `.bsm` ajouté à la liste `names` de `main.blood`, test dans `jeu_tests.blood`.
 - Changer le comportement d'une arme : `regles/tours.blood` ; d'un projectile : `regles/tirs.blood` ; des noyés : `regles/noyes.blood` ; les phases de la marée : `regles/maree.blood`.
@@ -41,6 +44,8 @@ blood check
 blood test
 blood lint
 ```
+
+`zombies.mesure robot` (`robot_tests.blood`) fait jouer des parties entières à un robot et dure plusieurs minutes : l'exclure des tests courants avec `blood test --skip-tag mesure`, et le lancer à part avec `blood test -k "mesure robot" --release --timeout=3000` (journal dans `build/robot.log`).
 
 `zombies.decors` simule 30 marées sur les neuf décors et dépasse le délai par défaut de `blood test`, qui l'affiche alors en échec. Le lancer à part :
 

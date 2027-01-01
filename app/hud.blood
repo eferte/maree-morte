@@ -84,7 +84,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let ctx = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 20u8, 28u8, 0.95)), radius: 10.0, border_w: 1.0, border: .Some(ui.Color.srgb(255u8, 200u8, 80u8, 0.8)) })
     let trk = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 32u8, 42u8, 1.0)), radius: 5.0 })
     let trk_th = v.style(ui.Style { bg: .Some(ui.Color.srgb(120u8, 146u8, 164u8, 1.0)), hover_bg: .Some(ui.Color.srgb(160u8, 186u8, 204u8, 1.0)), radius: 5.0 })
-    let ended = g.phase == 5u64 || g.phase == 6u64
+    let ended = g.phase == PH_WON || g.phase == PH_LOST
     let veil = v.style(ui.Style { bg: .Some(ui.Color.srgb(4u8, 9u8, 14u8, 0.72)) })
     let sheet = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 20u8, 28u8, 0.96)), pad: ui.Insets.xy(30.0, 24.0), radius: 14.0, border_w: 1.0, border: .Some(ui.Color.srgb(60u8, 78u8, 90u8, 1.0)) })
     let scard = v.style(ui.Style { bg: .Some(ui.Color.srgb(24u8, 36u8, 47u8, 1.0)), hover_bg: .Some(ui.Color.srgb(46u8, 68u8, 86u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(60u8, 88u8, 108u8, 1.0)), radius: 12.0, border_w: 1.0, border: .Some(ui.Color.srgb(70u8, 94u8, 110u8, 1.0)) })
@@ -197,15 +197,15 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
             v.col("hud", ui.Box { h: .Fill, justify: .SpaceBetween, pad: ui.Insets.all(10.0) }) { mut v =>
                 v.col("topcol", ui.Box { gap: 8.0, align: .Start }) { mut v =>
                     v.row("top", ui.Box { w: .Hug, gap: 22.0, align: .Center, style: panel }) { mut v =>
-                        v.text("hp", "${goal_name(g.scene)} ${g.hp}/${ABBEY_HP}", txt)
-                        v.text("wave", "Marée ${g.wave + 1u64} · coefficient ${mode_coef(g.mode, g.wave)}", txt)
+                        v.text("hp", "${goal_name(g.scene)} ${g.hp}/${g.sc.hp}", txt)
+                        v.text("wave", "Marée ${g.wave + 1u64} · coefficient ${sc_coef(g.sc, g.wave)}", txt)
                         v.text("tide", "Mer ${(g.tide * 10.0).to_u64() / 10u64},${(g.tide * 10.0).to_u64() % 10u64} m", txt)
                         v.text("zz", "Noyés ${g.zombies.len()} (+${g.queue.len()})", txt)
                         v.text("phase", phase_text(g), txt)
                     }
-                    if g.mode == MODE_STRATEGIE && !ended {
+                    if g.sc.cycle && !ended {
                         v.row("next", ui.Box { w: .Hug, style: panel }) { mut v =>
-                            v.text("n", "Mode Stratégie · coefficients à venir : ${mode_coef(g.mode, g.wave + 1u64)} · ${mode_coef(g.mode, g.wave + 2u64)} · ${mode_coef(g.mode, g.wave + 3u64)}", small)
+                            v.text("n", "Coefficients à venir : ${sc_coef(g.sc, g.wave + 1u64)} · ${sc_coef(g.sc, g.wave + 2u64)} · ${sc_coef(g.sc, g.wave + 3u64)}", small)
                         }
                     }
                     if g.bench {
@@ -230,7 +230,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                     }
                     if ended && !g.menu {
                         v.col("end", ui.Box { w: .Hug, gap: 10.0, style: panel }) { mut v =>
-                            v.text("t", "Les noyés ont pris l'abbaye.", big)
+                            v.text("t", if g.phase == PH_WON { "Victoire ! Les marées sont repoussées." } else { "Les noyés ont pris l'abbaye." }, big)
                             v.text("w", "Marées repoussées : ${g.wave} · niveau ${level(g)}", gold)
                             v.text("s", "Abattus ${g.kills} · emportés par la mer ${g.drowned}", txt)
                             v.button_styled("again", "Rejouer", go, Msg.Restart)
@@ -238,7 +238,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                     }
                 }
                 v.row("bar", ui.Box { w: .Hug, gap: 8.0, align: .End, style: panel }) { mut v =>
-                    if g.phase == 0u64 { v.button_styled("go", "Lancer la marée basse (M) · ${(std.f32.max(0.0, build_time(g) - g.pt)).to_u64() + 1u64} s", go, Msg.Launch) }
+                    if g.phase == PH_BUILD { v.button_styled("go", "Lancer la marée basse (M) · ${(std.f32.max(0.0, build_time(g) - g.pt)).to_u64() + 1u64} s", go, Msg.Launch) }
                     v.button_styled("speed", "Vitesse x${g.speed.to_u64()} (F)", btn, Msg.Speed)
                     for w in 0..2u64 {
                         let mus = w == 0u64
@@ -288,8 +288,8 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 }
             }
         }
-        if g.unlock > 0.0 && !g.menu && g.opened > 1u64 {
-            let s = g.opened - 1u64
+        if g.unlock > 0.0 && !g.menu {
+            let s = g.fresh_scene
             v.col("ulv", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
                 v.on_click(Msg.Cancel)
                 v.col("ul", ui.Box { w: .Hug, gap: 12.0, align: .Center, style: sheet }) { mut v =>
@@ -312,11 +312,11 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                     }
                     v.text("mh", mode_help(g.mode), gold)
                     v.text("st", "Un nouveau terrain s'ouvre chaque fois que tu repousses ${SCENE_LEN} marées dans une partie.", small)
-                    for r in 0..3u64 {
+                    for r in 0..((SCENES + 2u64) / 3u64) {
                         v.row("r${r}", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
-                            for q in 0..3u64 {
+                            for q in 0..std.num.min(3u64, SCENES - r * 3u64) {
                                 let s = r * 3u64 + q
-                                let open = s < g.opened
+                                let open = scene_open(g, s)
                                 v.col("c${s}", ui.Box { w: .Fixed(SCW + 16.0), gap: 4.0, align: .Center, pad: ui.Insets.all(8.0), style: if !open { card_off } else if s == g.scene { scard_on } else { scard } }) { mut v =>
                                     if open { v.on_click(Msg.SceneTo { s }) }
                                     v.stack("th", ui.Box { w: .Fixed(SCW), h: .Fixed(SCH), style: if open { sea } else { sea_off } }) { mut v =>

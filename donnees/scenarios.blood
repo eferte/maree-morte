@@ -1,0 +1,32 @@
+// scenarios.blood - regles d'une partie : un Scenario par mode de jeu (et bientot par mission).
+// Les regles lisent g.sc, jamais le mode : pour une nouvelle variante, ajouter un champ ici et une valeur dans scenario().
+namespace zombies
+
+pub const MODE_SURVIE: u64 = 0u64
+pub const MODE_STRATEGIE: u64 = 1u64
+pub const MODES: u64 = 2u64
+
+@derive(Copy) pub struct Scenario {
+    cycle: bool = false       // vrai : le coefficient suit le cycle mortes-eaux / vives-eaux ; faux : la mer descend a chaque maree
+    waves: u64 = 0u64         // marees a repousser pour gagner ; 0 : partie sans fin
+    scene: i64 = -1i64        // terrain impose ; -1 : au choix du joueur
+    coins: u64 = START_COINS  // ecus de depart
+    hp: i64 = ABBEY_HP        // points de vie du batiment a defendre
+}
+
+pub fn scenario(mode: u64) -> Scenario {
+    if mode == MODE_STRATEGIE { Scenario { cycle: true } } else { Scenario {} }
+}
+
+// Niveau de basse mer de la maree w.
+pub fn sc_low(sc: Scenario, w: u64) -> f32 { if sc.cycle { strat_low(w) } else { wave_low(w) } }
+
+// Coefficient affiche.
+pub fn sc_coef(sc: Scenario, w: u64) -> u64 { if sc.cycle { 45u64 + (75.0 * strat_force(w) + 0.5).to_u64() } else { wave_coef(w) } }
+
+// Effectif du type de noye k. Avec le cycle, une vive-eau amene 20 % de noyes en plus et une morte-eau 20 % en moins,
+// sauf pendant les premieres marees, ou la bourse est trop juste pour perdre des primes.
+pub fn sc_count(sc: Scenario, w: u64, k: u64) -> u64 {
+    let n = wave_count(w, k)
+    if sc.cycle && w >= STRAT_COUNT_FROM { (n.to_f32() * (0.8 + 0.4 * strat_force(w)) + 0.5).to_u64() } else { n }
+}

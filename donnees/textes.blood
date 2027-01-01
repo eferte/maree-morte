@@ -3,8 +3,8 @@ namespace zombies
 
 pub fn mode_name(m: u64) -> str { if m == MODE_STRATEGIE { "Stratégie" } else { "Survie" } }
 pub fn mode_help(m: u64) -> str {
-    if m == MODE_STRATEGIE { "Le coefficient change à chaque marée : petites marées par un seul gué, grandes marées par toutes les épaves. Regarde les marées à venir avant de bâtir." }
-    else { "La mer descend un peu plus bas à chaque marée, puis reste au plus bas. Tiens le plus longtemps possible." }
+    if m == MODE_STRATEGIE { "Le coefficient change à chaque marée." }
+    else { "La mer descend un peu plus bas à chaque marée. Tiens le plus longtemps possible." }
 }
 
 pub fn scene_name(s: u64) -> str {

@@ -65,7 +65,7 @@ fn sur(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std
     on(mut g, move msg, mut cmds)
     if g.save {
         g.save = false
-        let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.opened))?; true } catch { std.sys.IoError => false }
+        let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.open_mask, g.done_mask))?; true } catch { std.sys.IoError => false }
     }
     if tick {
         snd_tick(mut g, g.dt, g.now_ns / 1000000u64)
@@ -105,7 +105,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let step = std.f32.min(dt, 0.05)
             if g.bench {
                 g.coins = 99999u64
-                g.hp = ABBEY_HP
+                g.hp = g.sc.hp
             }
             let pace = if g.speed >= 3.0 { 3.2 } else if g.speed >= 2.0 { 2.4 } else { 1.5 }
             let n = 4u64
@@ -155,7 +155,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             pick_cell(mut g)
             let was = g.unlock > 0.0
             g.unlock = 0.0
-            if g.hov && g.phase < 5u64 && !g.menu && !was {
+            if g.hov && g.phase < PH_WON && !g.menu && !was {
                 let c = g.hy * N + g.hx
                 let ti = tower_at(g, g.hx, g.hy)
                 if ti >= 0i64 {
@@ -271,6 +271,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Mode { m } => {
             if g.menu && m < MODES {
                 g.mode = m
+                g.sc = scenario(m)
                 preview(mut g)
             }
         }

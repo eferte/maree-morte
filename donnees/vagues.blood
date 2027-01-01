@@ -23,13 +23,7 @@ pub fn wave_count(w0: u64, k: u64) -> u64 {
     }
 }
 
-// Modes de jeu. Survie : la mer descend un peu plus bas a chaque maree, puis reste au plus bas.
-// Strategie : le coefficient suit un cycle de mortes-eaux et de vives-eaux, les gues ouverts changent d'une maree a l'autre.
-pub const MODE_SURVIE: u64 = 0u64
-pub const MODE_STRATEGIE: u64 = 1u64
-pub const MODES: u64 = 2u64
-
-// Basse mer du cycle en mode Strategie (8 marees), jamais plus basse que celle du mode Survie a la meme maree.
+// Basse mer du cycle de mortes-eaux et de vives-eaux (8 marees), jamais plus basse que la descente reguliere a la meme maree.
 pub fn strat_low(w: u64) -> f32 {
     let c: f32 = match w % 8u64 { 0u64 => 2.8, 1u64 => 1.9, 2u64 => 1.3, 3u64 => 0.6, 4u64 => 0.1, 5u64 => 0.7, 6u64 => 1.6, _ => 2.4 }
     std.f32.max(c, wave_low(w))
@@ -38,14 +32,7 @@ pub fn strat_low(w: u64) -> f32 {
 // Force de la maree de 0 (morte-eau) a 1 (vive-eau), d'apres le niveau de basse mer.
 pub fn strat_force(w: u64) -> f32 { std.f32.clamp((3.3 - strat_low(w)) / 3.2, 0.0, 1.0) }
 
-pub fn mode_low(m: u64, w: u64) -> f32 { if m == MODE_STRATEGIE { strat_low(w) } else { wave_low(w) } }
-pub fn mode_coef(m: u64, w: u64) -> u64 { if m == MODE_STRATEGIE { 45u64 + (75.0 * strat_force(w) + 0.5).to_u64() } else { wave_coef(w) } }
-
-// Effectif : en mode Strategie une vive-eau amene 20 % de noyes en plus, une morte-eau 20 % en moins.
-pub fn mode_count(m: u64, w: u64, k: u64) -> u64 {
-    let n = wave_count(w, k)
-    if m == MODE_STRATEGIE { (n.to_f32() * (0.8 + 0.4 * strat_force(w)) + 0.5).to_u64() } else { n }
-}
+pub const STRAT_COUNT_FROM: u64 = 8u64 // premiere maree dont l'effectif suit le coefficient (avant : effectif regulier)
 
 pub const EBB_S: f32 = 14.0 // duree de la descente de la mer
 pub const FLOOD_S: f32 = 16.0 // duree de la remontee

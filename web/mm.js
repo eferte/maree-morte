@@ -380,7 +380,7 @@ function sons() {
 }
 
 // ---------- liaison avec le jeu
-let jeu = null, poignee = 0n, scene = null, dessus = null, taille = '', decorVu = -1, ouvertsVus = -1
+let jeu = null, poignee = 0n, scene = null, dessus = null, taille = '', decorVu = -1, progresVu = -1n
 const fichiers = { meshes: [], cartes: [], arbres: null }
 const stats = { images: 0, triangles: 0, son }
 globalThis.__mm_stats = stats
@@ -410,9 +410,18 @@ globalThis.__mm = {
     poignee = h
     for (const m of fichiers.meshes) donner(e, e.mm_mesh, h, m)
     for (const c of fichiers.cartes) donner(e, e.mm_carte, h, c)
-    const ouverts = Number(localStorage.getItem(CLE) ?? 1) || 1
+    // Progression gardée : « m<terrains>,<missions> » (masques de bits), ou l'ancien nombre de terrains ouverts.
+    const garde = localStorage.getItem(CLE) ?? '1'
+    let ouverts = 1, missions = 0
+    if (garde.startsWith('m')) {
+      const [t, m] = garde.slice(1).split(',').map(Number)
+      ouverts = (t || 1) >>> 0
+      missions = (m || 0) >>> 0
+    } else {
+      ouverts = ((1 << Math.min(Math.max(Number(garde) || 1, 1), 9)) - 1) >>> 0
+    }
     const sols = (1 << fichiers.cartes.length) - 1
-    const ok = e.mm_pret(h, sols, fichiers.arbres ? 1 : 0, ouverts, innerWidth, innerHeight)
+    const ok = e.mm_pret(h, sols, fichiers.arbres ? 1 : 0, ouverts, missions, innerWidth, innerHeight)
     taille = `${innerWidth}x${innerHeight}`
     if (!ok) throw Error('carte illisible')
   },
@@ -424,10 +433,10 @@ globalThis.__mm = {
       jeu.mm_taille(poignee, largeur, hauteur)
     }
     const e = jeu.mm_etat(poignee)
-    const decor = Number(e & 255n), ouverts = Number((e >> 16n) & 255n)
+    const decor = Number(e & 255n), progres = jeu.mm_progres(poignee)
     const total = frame.triCount, fond = Math.min(Number(e >> 32n), total)
     if (decor !== decorVu) { decorVu = decor; poserSol(decor) }
-    if (ouverts !== ouvertsVus) { ouvertsVus = ouverts; localStorage.setItem(CLE, String(ouverts)) }
+    if (progres !== progresVu) { progresVu = progres; localStorage.setItem(CLE, `m${progres & 0xffffffffn},${progres >> 32n}`) }
     // La scène est le premier lot de triangles : la page la peint sous l'interface, les vignettes dessus.
     const vue = frame.tris
     scene.peindre(vue.subarray(0, fond * 64), fond, largeur, hauteur, echelle)

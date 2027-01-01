@@ -50,13 +50,14 @@ fn suite(mut g: Game, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 
 // Tous les fichiers sont donnes : `sols` a un bit par decor dont la texture de sol est chargee,
 // `arbres` dit si l'atlas des arbres l'est, `ouverts` est la progression gardee par le navigateur.
-@export("mm_pret") pub fn mm_pret(h: u64, sols: u32, arbres: u32, ouverts: u32, larg: f32, haut: f32) -> u32 {
+@export("mm_pret") pub fn mm_pret(h: u64, sols: u32, arbres: u32, ouverts: u32, missions: u32, larg: f32, haut: f32) -> u32 {
     std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
         for s in 0..SCENES { w.g.sthumbs.push(scene_thumb(s)) }
         for s in 0..SCENES { w.g.solok.push((sols >> s.to_u32()) & 1u32 == 1u32) }
         w.g.soltex = w.g.solok[0u64]
         w.g.treeok = arbres != 0u32
-        w.g.opened = std.num.clamp(ouverts.to_u64(), 1u64, SCENES)
+        w.g.open_mask = ouverts.to_u64() | 1u64
+        w.g.done_mask = missions.to_u64()
         w.g.menu = true
         let mb = w.g.maps[0u64].clone()
         w.g.loaded = load_map(mut w.g, mb)
@@ -196,12 +197,17 @@ fn suite(mut g: Game, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     } ?? 0u32
 }
 
+// Progression a garder par la page : terrains ouverts (32 bits bas) et missions reussies (32 bits hauts).
+@export("mm_progres") pub fn mm_progres(h: u64) -> u64 {
+    std.hot.try_with_box_mut<Web, u64>(h) { mut w => w.g.open_mask | (w.g.done_mask << 32u64) } ?? 1u64
+}
+
 // Ce que la page doit savoir apres chaque image : decor courant (8 bits), finesse du sol voulue (2 bits),
 // decors ouverts a garder (8 bits), nombre de triangles de la scene en tete de liste (le reste).
 @export("mm_etat") pub fn mm_etat(h: u64) -> u64 {
     std.hot.try_with_box_mut<Web, u64>(h) { mut w =>
         w.g.save = false
         if w.g.started { snd_tick(mut w.g, w.g.dt, w.g.now_ns / 1000000u64) }
-        w.g.scene | (sol_lod(w.g).to_u64() << 8u64) | (w.g.opened << 16u64) | (w.g.out.len() << 32u64)
+        w.g.scene | (sol_lod(w.g).to_u64() << 8u64) | (w.g.out.len() << 32u64)
     } ?? 0u64
 }

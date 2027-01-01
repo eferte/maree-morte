@@ -1,0 +1,432 @@
+// robot_tests.blood - robot joueur pour mesurer l'equilibrage. Il note chaque achat possible
+// (tour, saliere, reliquaire, amelioration) par le temps que les noyes passent sous son feu,
+// divise par le prix, et prend le meilleur. Il rebatit aussi pendant la maree.
+namespace zombies
+
+// Degats par seconde utiles d'une arme, zone et palier compris. Estimation pour le robot seulement.
+fn bot_val(k: u64) -> f32 {
+    match k {
+        0u64 => 30.0, 1u64 => 46.0, 4u64 => 70.0, 6u64 => 100.0, 8u64 => 187.0, 10u64 => 210.0,
+        11u64 => 106.0, 12u64 => 40.0, 13u64 => 136.0, 14u64 => 175.0, 15u64 => 275.0, _ => 0.0,
+    }
+}
+
+fn bot_covers(g: Game, k: u64, lvl: u64, c: u64, l: u64, los: bool) -> bool {
+    let x = (c % N).to_f32() + 0.5
+    let y = (c / N).to_f32() + 0.5
+    let lx = (l % N).to_f32() + 0.5
+    let ly = (l / N).to_f32() + 0.5
+    let base = t_reach_at(k, lvl)
+    let area = k == T_SALIERE || k == T_FEU || k == T_CORNE || k == T_RELIQUAIRE
+    let rng = if area { base } else { std.f32.max(base * 0.6, base + 0.28 * (g.hc[c] - g.hc[l])) }
+    let d2 = (x - lx) * (x - lx) + (y - ly) * (y - ly)
+    if d2 >= rng * rng { return false }
+    if d2 < t_near2(k) { return false }
+    if los && !t_arc(k) && k != T_SALIERE && k != T_CORNE && !sight(g, x, y, lx, ly) { return false }
+    true
+}
+
+// Temps pondere passe par les noyes sous le feu d'une arme posee en c.
+fn bot_count(g: Game, k: u64, lvl: u64, c: u64, r: Vec<u64>, w: Vec<f32>, los: bool) -> f32 {
+    let n: f32 = 0.0
+    for i in 0..r.len() {
+        if bot_covers(g, k, lvl, c, r[i], los) { n = n + w[i] }
+    }
+    n
+}
+
+// Trajets a couvrir : ceux de la maree qui vient (poids 1) et ceux de la plus basse mer (poids 0,4),
+// une case sur trois. rid donne le trajet de chaque case, rw le poids de chaque trajet.
+struct BotRoutes { r: Vec<u64> = [], rid: Vec<u64> = [], rw: Vec<f32> = [] }
+
+fn bot_take(g: Game, mut b: BotRoutes, weight: f32) {
+    let n = 0u64
+    for i in 0..g.route.len() {
+        let c = g.route[i]
+        if g.wrecks.contains(c) {
+            b.rw.push(weight)
+            n = 0u64
+        }
+        if n % 3u64 == 0u64 && b.rw.len() > 0u64 {
+            b.r.push(c)
+            b.rid.push(b.rw.len() - 1u64)
+        }
+        n = n + 1u64
+    }
+}
+
+fn bot_routes(mut g: Game) -> BotRoutes {
+    let b = BotRoutes {}
+    let keep = g.wave
+    g.wave = 12u64
+    preview(mut g)
+    bot_take(g, mut b, 0.4)
+    g.wave = keep
+    preview(mut g)
+    bot_take(g, mut b, 1.0)
+    b
+}
+
+// Un achat. Rend vrai s'il a depense quelque chose.
+fn bot2_step(mut g: Game, mut banned: Vec<u64>, b: BotRoutes, act: bool, mut out: Vec<u64>) -> bool {
+    let r = b.r.clone()
+    if r.len() == 0u64 { return false }
+    // Poids d'une case : un noye ralenti par une saliere y reste deux fois plus longtemps,
+    // et un trajet deja bien couvert compte moins qu'un trajet nu.
+    let w: Vec<f32> = []
+    let cov: Vec<f32> = []
+    let slowed: Vec<bool> = []
+    let have: Vec<f32> = []
+    for q in 0..b.rw.len() { have.push(0.0) }
+    for i in 0..r.len() {
+        let slow = false
+        let dps: f32 = 0.0
+        for t in 0..g.towers.len() {
+            let o = g.towers[t]
+            let oc = o.cy * N + o.cx
+            if o.kind == T_SALIERE {
+                if bot_covers(g, T_SALIERE, o.lvl, oc, r[i], false) { slow = true }
+            } else if bot_val(o.kind) > 0.0 {
+                if bot_covers(g, o.kind, o.lvl, oc, r[i], true) { dps = dps + bot_val(o.kind) * (1.0 + UP_DMG * o.lvl.to_f32()) }
+            }
+        }
+        slowed.push(slow)
+        cov.push(dps)
+        have[b.rid[i]] = have[b.rid[i]] + dps * (if slow { 2.0 } else { 1.0 })
+    }
+    let need = 400.0 * (1.0 + 0.3 * g.wave.to_f32())
+    for i in 0..r.len() {
+        let q = b.rid[i]
+        w.push((if slowed[i] { 2.0 } else { 1.0 }) * b.rw[q] / (1.0 + have[q] / need))
+    }
+    // Cases candidates : constructibles, a moins de 13 cases du trajet, une sur deux.
+    let cand: Vec<u64> = []
+    for c in 0..(N * N) {
+        if (c % N + c / N) % 2u64 == 0u64 && can_build(g, T_ARBALETE, c) && !banned.contains(c) {
+            let x = (c % N).to_f32()
+            let y = (c / N).to_f32()
+            let near = false
+            for i in 0..r.len() {
+                let dx = x - (r[i] % N).to_f32()
+                let dy = y - (r[i] / N).to_f32()
+                if dx * dx + dy * dy < 169.0 { near = true }
+            }
+            if near { cand.push(c) }
+        }
+    }
+    let best_r: f32 = 0.0   // meilleur rapport parmi ce qu'on peut payer
+    let best_kind: u64 = 99u64   // 99 : rien, 98 : amelioration
+    let best_at: u64 = 0u64
+    let top_r: f32 = 0.0   // meilleur rapport tout court
+    let top_cost: u64 = 0u64
+    for k in 0..KINDS {
+        if unlocked(g, k) && (bot_val(k) > 0.0 || k == T_SALIERE || k == T_RELIQUAIRE) {
+            let cost = price(g, k)
+            let gain: f32 = 0.0
+            let at: u64 = 0u64
+            if k == T_SALIERE {
+                for j in 0..cand.len() {
+                    let s: f32 = 0.0
+                    for i in 0..r.len() {
+                        if !slowed[i] && bot_covers(g, k, 0u64, cand[j], r[i], false) { s = s + (cov[i] + 5.0) * w[i] }
+                    }
+                    if s > gain {
+                        gain = s
+                        at = cand[j]
+                    }
+                }
+            } else if k == T_RELIQUAIRE {
+                for j in 0..cand.len() {
+                    let s: f32 = 0.0
+                    for t in 0..g.towers.len() {
+                        let o = g.towers[t]
+                        let oc = o.cy * N + o.cx
+                        if bot_val(o.kind) > 0.0 && bot_covers(g, k, 0u64, cand[j], oc, false) && relic_pct(g, o.cx, o.cy) == 0u64 {
+                            s = s + (RELIC_BOOST - 1.0) * bot_val(o.kind) * (1.0 + UP_DMG * o.lvl.to_f32()) * bot_count(g, o.kind, o.lvl, oc, r, w, false)
+                        }
+                    }
+                    if s > gain {
+                        gain = s
+                        at = cand[j]
+                    }
+                }
+            } else {
+                // Premier tri sans ligne de tir, puis les 5 meilleures cases avec.
+                let tops: Vec<u64> = []
+                let topn: Vec<f32> = []
+                for j in 0..cand.len() {
+                    let n = bot_count(g, k, 0u64, cand[j], r, w, false)
+                    if tops.len() < 5u64 {
+                        tops.push(cand[j])
+                        topn.push(n)
+                    } else {
+                        let lo = 0u64
+                        for q in 1..5u64 { if topn[q] < topn[lo] { lo = q } }
+                        if n > topn[lo] {
+                            tops[lo] = cand[j]
+                            topn[lo] = n
+                        }
+                    }
+                }
+                for q in 0..tops.len() {
+                    let s = bot_val(k) * bot_count(g, k, 0u64, tops[q], r, w, true)
+                    if s > gain {
+                        gain = s
+                        at = tops[q]
+                    }
+                }
+            }
+            let ratio = gain / cost.to_f32()
+            if g.coins >= cost && gain > 0.0 { out.push(k * 10000u64 + at) }
+            if ratio > top_r {
+                top_r = ratio
+                top_cost = cost
+            }
+            if g.coins >= cost && ratio > best_r {
+                best_r = ratio
+                best_kind = k
+                best_at = at
+            }
+        }
+    }
+    let up_r: f32 = 0.0
+    let up_at: u64 = 0u64
+    for t in 0..g.towers.len() {
+        let o = g.towers[t]
+        if o.lvl < UPMAX && bot_val(o.kind) > 0.0 {
+            let oc = o.cy * N + o.cx
+            let now = (1.0 + UP_DMG * o.lvl.to_f32()) * bot_count(g, o.kind, o.lvl, oc, r, w, true)
+            let next = (1.0 + UP_DMG * (o.lvl + 1u64).to_f32()) * bot_count(g, o.kind, o.lvl + 1u64, oc, r, w, true)
+            let cost = up_cost(o)
+            let ratio = bot_val(o.kind) * (next - now) / cost.to_f32()
+            if ratio > top_r {
+                top_r = ratio
+                top_cost = cost
+            }
+            if g.coins >= cost && ratio > up_r {
+                up_r = ratio
+                up_at = t
+            }
+            if g.coins >= cost && ratio > best_r {
+                best_r = ratio
+                best_kind = 98u64
+                best_at = t
+            }
+        }
+    }
+    if up_r > 0.0 { out.push(98u64 * 10000u64 + up_at) }
+    if !act { return false }
+    if best_kind == 99u64 { return false }
+    // Economiser : un achat nettement meilleur est a portee de bourse.
+    if top_r > best_r * 1.5 && g.coins * 2u64 >= top_cost && g.towers.len() >= 4u64 { return false }
+    if best_kind == 98u64 { return upgrade(mut g, best_at) }
+    if try_build(mut g, best_kind, best_at) { return true }
+    banned.push(best_at)
+    true
+}
+
+fn bot2_build(mut g: Game) {
+    let banned: Vec<u64> = []
+    let b = bot_routes(mut g)
+    let n = 0u64
+    let out: Vec<u64> = []
+    while n < 30u64 && bot2_step(mut g, mut banned, b, true, mut out) { n = n + 1u64 }
+}
+
+// Joue une partie entiere et rend le nombre de marees repoussees.
+fn bot2_play(mut g: Game, max: u64) -> u64 {
+    let steps = 0u64
+    while g.phase != PH_LOST && g.wave < max && steps < 2000000u64 {
+        if g.phase == PH_BUILD {
+            bot2_build(mut g)
+            let _ = dbg("  maree ${g.wave + 1u64} : abbaye ${g.hp}, ecus ${g.coins}, tues ${g.kills}, noyes ${g.drowned}, trajet ${g.route.len()} ·${bot_kinds(g)}")
+            launch(mut g)
+        } else if steps % 160u64 == 0u64 {
+            bot2_build(mut g)
+        }
+        update(mut g, 0.05)
+        steps = steps + 1u64
+    }
+    g.wave
+}
+
+// --- Robot 3 : il essaie chaque achat candidat en simulant la maree qui vient, et garde le meilleur. ---
+
+fn bot_apply(mut g: Game, a: u64) -> bool {
+    let k = a / 10000u64
+    let at = a % 10000u64
+    if k == 98u64 { upgrade(mut g, at) } else { try_build(mut g, k, at) }
+}
+
+fn bot_assets(g: Game) -> f32 {
+    let v = 0u64
+    for t in 0..g.towers.len() { v = v + t_paid(g.towers[t]) }
+    v.to_f32()
+}
+
+// Joue la maree qui vient sur une copie, avec un autre tirage que la vraie partie.
+// Note : points de vie gardes, puis a quel point les noyes se sont approches, puis la bourse.
+fn bot_sim(g: Game, seed: u64) -> f32 {
+    let h = g.clone()
+    h.rng = std.rand.seeded(seed)
+    launch(mut h)
+    let steps = 0u64
+    let close: f32 = 0.0
+    while h.phase != PH_BUILD && h.phase != PH_LOST && steps < 8000u64 && h.hp + 8i64 > g.hp {
+        update(mut h, 0.05)
+        if steps % 8u64 == 0u64 {
+            for i in 0..h.zombies.len() {
+                let z = h.zombies[i]
+                if z.state == Z_WALK {
+                    let d = h.dist[z.kind * N * N + cell_of(z.x, z.y)]
+                    if d < 300u32 { close = close + (300.0 - d.to_f32()) / 300.0 * z.hp / z.maxhp }
+                }
+            }
+        }
+        steps = steps + 1u64
+    }
+    h.hp.to_f32() * 1000.0 - close * 8.0 + h.coins.to_f32() + 0.9 * bot_assets(h) - (if h.phase == PH_LOST { 50000.0 } else { 0.0 })
+}
+
+// Candidats : le meilleur emplacement de chaque arme selon le robot 2, la meilleure amelioration,
+// des arbaletes posees en travers du trajet (barrage), des cloches et pieges sur le trajet.
+fn bot_cands(mut g: Game, b: BotRoutes) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let banned: Vec<u64> = []
+    let _ = bot2_step(mut g, mut banned, b, false, mut out)
+    let on: Vec<u64> = []
+    for i in 0..b.r.len() {
+        if b.rw[b.rid[i]] > 0.9 && !on.contains(b.r[i]) { on.push(b.r[i]) }
+    }
+    if g.coins >= price(g, T_ARBALETE) {
+        let ok: Vec<u64> = []
+        for i in 0..on.len() { if can_build(g, T_ARBALETE, on[i]) { ok.push(on[i]) } }
+        for q in 0..3u64 {
+            if ok.len() > 0u64 { out.push(T_ARBALETE * 10000u64 + ok[(q * ok.len() / 3u64 + g.towers.len()) % ok.len()]) }
+        }
+    }
+    let low: [u64; 3] = [T_CLOCHE, T_HERSE, T_FILET]
+    for j in 0..3u64 {
+        let k = low[j]
+        if unlocked(g, k) && g.coins >= price(g, k) {
+            let ok: Vec<u64> = []
+            for i in 0..on.len() { if can_build(g, k, on[i]) { ok.push(on[i]) } }
+            for q in 0..2u64 {
+                if ok.len() > 0u64 { out.push(k * 10000u64 + ok[(q * ok.len() / 2u64 + g.towers.len() * 2u64) % ok.len()]) }
+            }
+        }
+    }
+    out
+}
+
+fn bot3_build(mut g: Game) {
+    let b = bot_routes(mut g)
+    let n = 0u64
+    let go = true
+    while go && n < 8u64 {
+        n = n + 1u64
+        let seed = 1000u64 + g.wave * 31u64 + n
+        let base = bot_sim(g, seed)
+        let cands = bot_cands(mut g, b)
+        let best = base
+        let pick: u64 = 0u64
+        let found = false
+        for i in 0..cands.len() {
+            let h = g.clone()
+            if bot_apply(mut h, cands[i]) {
+                let s = bot_sim(h, seed)
+                if s > best + 0.5 {
+                    best = s
+                    pick = cands[i]
+                    found = true
+                }
+            }
+        }
+        if found { let _ = bot_apply(mut g, pick) } else { go = false }
+    }
+    preview(mut g)
+}
+
+// Journal en chiffres (dbg est retire des tests optimises) : une ligne par maree,
+// mode maree abbaye ecus tues noyes, puis le nombre de tours de chaque arme.
+fn log_num(mut b: Vec<u8>, v: u64) {
+    let d: Vec<u8> = []
+    let x = v
+    if x == 0u64 { d.push(48u8) }
+    while x > 0u64 {
+        d.push((48u64 + x % 10u64).to_u8())
+        x = x / 10u64
+    }
+    let i = d.len()
+    while i > 0u64 {
+        i = i - 1u64
+        b.push(d[i])
+    }
+    b.push(32u8)
+}
+
+fn log_line(mut b: Vec<u8>, g: Game) needs { std.sys.Fs } {
+    log_num(mut b, g.mode)
+    log_num(mut b, g.wave)
+    log_num(mut b, if g.hp > 0i64 { g.hp.to_u64() } else { 0u64 })
+    log_num(mut b, g.coins)
+    log_num(mut b, g.kills)
+    log_num(mut b, g.drowned)
+    for k in 0..KINDS {
+        let n = 0u64
+        for t in 0..g.towers.len() { if g.towers[t].kind == k { n = n + 1u64 } }
+        log_num(mut b, n)
+    }
+    b.push(10u8)
+    let _ = try { std.sys.Fs.write("build/robot.log", b.clone())?; true } catch { std.sys.IoError => false }
+}
+
+fn bot3_play(mut g: Game, max: u64, mut log: Vec<u8>) -> u64 needs { std.sys.Fs } {
+    let steps = 0u64
+    while g.phase != PH_LOST && g.wave < max && steps < 2000000u64 {
+        if g.phase == PH_BUILD {
+            bot3_build(mut g)
+            log_line(mut log, g)
+            let _ = dbg("  maree ${g.wave + 1u64} : abbaye ${g.hp}, ecus ${g.coins}, tues ${g.kills}, noyes ${g.drowned} ·${bot_kinds(g)}")
+            launch(mut g)
+        }
+        update(mut g, 0.05)
+        steps = steps + 1u64
+    }
+    log_line(mut log, g)
+    g.wave
+}
+
+fn bot_kinds(g: Game) -> str {
+    let s = ""
+    for k in 0..KINDS {
+        let n = 0u64
+        for t in 0..g.towers.len() { if g.towers[t].kind == k { n = n + 1u64 } }
+        if n > 0u64 { s = "${s} ${t_name(k)}x${n}" }
+    }
+    s
+}
+
+// Mesure longue, a lancer a part : blood test -k "mesure robot" --release --timeout=3000
+// Journal dans build/robot.log : une ligne "99 mode tirage" par partie, puis une ligne par maree.
+@tag("mesure")
+test "mesure robot" {
+    provide { std.sys.Host } {
+        let log: Vec<u8> = []
+        for m in 0..MODES {
+            for seed in 5..8u64 {
+                let g = Game { rng: std.rand.seeded(seed) }
+                let mb = read_file("carte.bin")
+                g.loaded = load_map(mut g, mb)
+                g.mode = m
+                restart(mut g)
+                log_num(mut log, 99u64)
+                log_num(mut log, m)
+                log_num(mut log, seed)
+                log.push(10u8)
+                let w = bot3_play(mut g, 20u64, mut log)
+                assert w >= 1u64
+            }
+        }
+    }
+}

@@ -10,8 +10,8 @@ pub fn launch(mut g: Game) {
     sfx(mut g, 12u64)
     g.pt = 0.0
     g.queue.clear()
-    for k in 0..4u64 {
-        for i in 0..mode_count(g.mode, g.wave, k) { g.queue.push(k) }
+    for k in 0..Z_KINDS {
+        for i in 0..sc_count(g.sc, g.wave, k) { g.queue.push(k) }
     }
     let n = g.queue.len()
     for i in 0..n {
@@ -22,7 +22,7 @@ pub fn launch(mut g: Game) {
     }
     g.spawn_iv = (EBB_S + wave_slack(g.wave) - 12.0) / std.f32.max(1.0, n.to_f32())
     g.spawn_t = 5.0
-    say(mut g, "La mer se retire… coefficient ${mode_coef(g.mode, g.wave)}")
+    say(mut g, "La mer se retire… coefficient ${sc_coef(g.sc, g.wave)}")
 }
 
 pub fn update(mut g: Game, dt: f32) {
@@ -35,7 +35,7 @@ pub fn update(mut g: Game, dt: f32) {
         parts_tick(mut g, dt)
         return
     }
-    let low = mode_low(g.mode, g.wave)
+    let low = sc_low(g.sc, g.wave)
     g.pt = g.pt + dt
     let dry: f32 = if g.phase == PH_BUILD { 0.0 } else { 1.0 }
     g.wither = g.wither + std.f32.clamp(dry - g.wither, -dt / 5.0, dt / 9.0)
@@ -68,22 +68,22 @@ pub fn update(mut g: Game, dt: f32) {
             g.coins = g.coins + bonus
             g.wave = g.wave + 1u64
             g.phase = PH_BUILD
+            if g.sc.waves > 0u64 && g.wave >= g.sc.waves {
+                g.phase = PH_WON
+                sfx(mut g, 11u64)
+                return
+            }
             let nk = g.wave / 5u64 + 3u64
             let gift = g.wave % 5u64 == 0u64 && nk < KINDS
             if g.wave % 10u64 == 0u64 {
                 let lv = level(g)
                 g.levelup = 9.0
                 g.lvl_title = "Niveau ${lv}"
-                g.hp = ABBEY_HP
+                g.hp = g.sc.hp
                 sfx(mut g, 11u64)
                 g.lvl_note = if gift { "Niveau ${lv} ! Nouveauté : ${t_name(nk)}. Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." } else { "Niveau ${lv} ! Toutes les armes frappent 20 % plus fort. Tu retrouves tous tes points de vie." }
             }
-            if g.wave % SCENE_LEN == 0u64 && g.opened < SCENES {
-                g.opened = g.opened + 1u64
-                g.save = true
-                g.unlock = 15.0
-                sfx(mut g, 11u64)
-            }
+            if g.wave % SCENE_LEN == 0u64 && open_scene(mut g, next_locked(g)) { sfx(mut g, 11u64) }
             say(mut g, if gift { "Marée repoussée ! +${bonus} écus · nouvelle arme : ${t_name(nk)}" } else { "Marée repoussée ! +${bonus} écus" })
             sfx(mut g, 13u64)
             preview(mut g)

@@ -78,6 +78,8 @@ Puis ouvrir <http://localhost:8124>. `web.blood` expose le jeu à la page, `web/
 | `main.blood` | point d'entrée : chargement des assets, lancement de la fenêtre |
 | `banc.blood` | point d'entrée du banc d'essai |
 | `jeu_tests.blood` | tests des règles, de la rotation et simulation des marées |
+| `robot_tests.blood` | robot joueur qui mesure l'équilibrage en simulant ses achats |
+| `web.blood` | hôte navigateur (WebAssembly), voir « Navigateur » |
 | **`donnees/`** | **tables d'équilibrage et textes : aucun calcul de jeu** |
 | `donnees/armes.blood` | armes : prix, portée, dégâts, cadence, paliers, déblocage |
 | `donnees/noyes.blood` | noyés : vie, vitesse, prime, dégâts à l'abbaye |
@@ -178,7 +180,7 @@ Le sol est coloré par sommet selon la hauteur, la pente et un bruit continu : a
 
 ## Niveaux
 
-Une arme se débloque toutes les 5 marées. Un niveau toutes les 10 marées : toutes les armes frappent 20 % plus fort et tu retrouves tous tes points de vie. Les armes n'ont plus d'amélioration individuelle.
+Une arme se débloque toutes les 5 marées. Un niveau toutes les 10 marées : toutes les armes frappent 20 % plus fort et tu retrouves tous tes points de vie.
 
 | Marée | Nouveauté | Effet |
 | --- | --- | --- |
@@ -196,11 +198,11 @@ Une arme se débloque toutes les 5 marées. Un niveau toutes les 10 marées : to
 | 61 | Feu Saint-Elme | éclair qui saute de noyé en noyé |
 
 
-Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Un clic sur une tour posée ouvre un menu à côté d'elle. Améliorer : trois niveaux, chaque niveau ajoute 40 % de dégâts et 10 % de portée, pour 75 % puis 150 % du prix de base. Vendre rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 3 %.
+Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour les dix premières armes. Un clic sur une tour posée ouvre un menu à côté d'elle. Améliorer : trois niveaux, chaque niveau ajoute 40 % de dégâts et 10 % de portée, pour 75 % puis 150 % du prix de base. Vendre rend 60 % du total payé. Au-delà de dix tours posées, chaque tour de plus renchérit les suivantes de 2 % (`SURCHARGE_PCT`).
 
 ## Décors
 
-Neuf terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, phare des brisants, chantier naval, pierres levées. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 30 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Avec un seul terrain ouvert, la partie démarre directement. La progression est gardée dans `progression.dat`, un fichier encodé.
+Neuf terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, phare des brisants, chantier naval, pierres levées. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 30 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Le menu s'ouvre à chaque partie : on y choisit le mode (Survie ou Stratégie) puis le terrain. La progression est gardée dans `progression.dat`, un fichier encodé.
 
 Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`rendu/sol.blood`).
 

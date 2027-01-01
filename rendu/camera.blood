@@ -93,7 +93,7 @@ pub fn pick_cell(mut g: Game) {
 }
 
 pub fn ctx_box(g: Game) -> (f32, f32, bool) {
-    if g.sel < 0i64 || g.sel.to_u64() >= g.towers.len() || g.menu || g.phase >= 5u64 { return (0.0, 0.0, false) }
+    if g.sel < 0i64 || g.sel.to_u64() >= g.towers.len() || g.menu || g.phase >= PH_WON { return (0.0, 0.0, false) }
     let t = g.towers[g.sel.to_u64()]
     let (sx, sy) = scr(g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, g.hc[t.cy * N + t.cx] + 1.0)
     let off = 1.1 * g.zoom + 12.0

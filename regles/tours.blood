@@ -278,7 +278,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
                 t.cd = t_cd(T_ARBALETE)
                 sfx(mut g, 0u64)
                 g.shots.push(Shot { kind: 0u64, sx: x, sy: y, sz: th + 2.6, tx: z.x, ty: z.y, tz: zh + 1.2, t: 0.0, dur: 0.14, dmg: 0.0 })
-                hurt(mut g, best.to_u64(), t_dmg(T_ARBALETE) * mult * (if z.kind == 3u64 { ARBALETE_VS_SCAPH } else { 1.0 }))
+                hurt(mut g, best.to_u64(), t_dmg(T_ARBALETE) * mult * (if z.kind == Z_SCAPH { ARBALETE_VS_SCAPH } else { 1.0 }))
             } else {
                 let treb = t.kind == T_TREBUCHET
                 sfx(mut g, if treb { 20u64 } else { 1u64 })

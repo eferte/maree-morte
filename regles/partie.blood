@@ -30,28 +30,68 @@ pub fn set_scene(mut g: Game, s: u64) {
     }
     flow(mut g)
     preview(mut g)
-    g.hp = ABBEY_HP
+    g.hp = g.sc.hp
     g.levelup = 9.0
     g.newscene = true
     g.lvl_title = scene_name(s)
     g.lvl_note = "Nouveau décor. Tes tours sont revendues au prix payé. Tu retrouves tous tes points de vie et deux minutes pour rebâtir."
 }
 
-pub fn save_bytes(n: u64) -> Vec<u8> {
+// --- Progression : terrains ouverts et missions reussies. Seules ces fonctions connaissent le codage. ---
+
+pub fn scene_open(g: Game, s: u64) -> bool { s < SCENES && (g.open_mask >> s) & 1u64 == 1u64 }
+pub fn open_count(g: Game) -> u64 {
+    let n = 0u64
+    for s in 0..SCENES { if scene_open(g, s) { n = n + 1u64 } }
+    n
+}
+
+// Ouvre un terrain. Rend vrai s'il etait ferme : la progression est alors a garder et l'annonce a montrer.
+pub fn open_scene(mut g: Game, s: u64) -> bool {
+    if s >= SCENES || scene_open(g, s) { return false }
+    g.open_mask = g.open_mask | (1u64 << s)
+    g.fresh_scene = s
+    g.save = true
+    g.unlock = 15.0
+    true
+}
+
+// Premier terrain encore ferme, ou SCENES s'ils sont tous ouverts.
+pub fn next_locked(g: Game) -> u64 {
+    for s in 0..SCENES { if !scene_open(g, s) { return s } }
+    SCENES
+}
+
+// Fichier de progression : deux octets de marque, terrains sur 4 octets, missions sur 2, un octet de controle.
+pub fn save_sum(open: u64, done: u64) -> u8 { ((open * 73u64 + done * 29u64 + 41u64) % 251u64).to_u8() }
+
+pub fn save_bytes(open: u64, done: u64) -> Vec<u8> {
+    [77u8, 78u8, (open & 255u64).to_u8(), ((open >> 8u64) & 255u64).to_u8(), ((open >> 16u64) & 255u64).to_u8(), ((open >> 24u64) & 255u64).to_u8(),
+     (done & 255u64).to_u8(), ((done >> 8u64) & 255u64).to_u8(), save_sum(open, done)]
+}
+
+// Ancien format (avant les missions) : le nombre de terrains ouverts, de 2 a 9, sur 6 octets.
+fn save_old(n: u64) -> Vec<u8> {
     let a = (n * 73u64 + 41u64) % 251u64
     let b = (n * n * 29u64 + 17u64) % 241u64
     [77u8, 77u8, a.to_u8(), b.to_u8(), (a ^ 167u64).to_u8(), ((a + b + 99u64) % 256u64).to_u8()]
 }
 
-pub fn save_read(b: Vec<u8>) -> u64 {
-    for n in 2..(SCENES + 1u64) {
-        if b == save_bytes(n) { return n }
+// Rend (terrains, missions). Un fichier absent, abime ou inconnu donne le seul premier terrain.
+pub fn save_read(b: Vec<u8>) -> (u64, u64) {
+    if b.len() == 9u64 && b[0u64] == 77u8 && b[1u64] == 78u8 {
+        let open = b[2u64].to_u64() | (b[3u64].to_u64() << 8u64) | (b[4u64].to_u64() << 16u64) | (b[5u64].to_u64() << 24u64)
+        let done = b[6u64].to_u64() | (b[7u64].to_u64() << 8u64)
+        if b[8u64] == save_sum(open, done) { return (open | 1u64, done) }
     }
-    1u64
+    for n in 2..10u64 {
+        if b == save_old(n) { return ((1u64 << n) - 1u64, 0u64) }
+    }
+    (1u64, 0u64)
 }
 
 pub fn start_on(mut g: Game, s: u64) {
-    if s >= g.opened { return }
+    if !scene_open(g, s) { return }
     set_scene(mut g, s)
     restart(mut g)
     g.menu = false
@@ -63,7 +103,7 @@ pub fn restart(mut g: Game) {
     g.unlock = 0.0
     for i in 0..g.towers.len() {
         let t = g.towers[i]
-        g.blocked[t.cy * N + t.cx] = 0u8
+        g.blocked[t.cy * N + t.cx] = B_LIBRE
     }
     g.towers.clear()
     g.zombies.clear()
@@ -76,8 +116,9 @@ pub fn restart(mut g: Game) {
     g.phase = PH_BUILD
     g.pt = 0.0
     g.wave = 0u64
-    g.coins = START_COINS
-    g.hp = ABBEY_HP
+    g.sc = scenario(g.mode)
+    g.coins = g.sc.coins
+    g.hp = g.sc.hp
     g.kills = 0u64
     g.drowned = 0u64
     g.sel = -1i64

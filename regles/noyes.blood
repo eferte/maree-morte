@@ -143,7 +143,7 @@ fn move_zombie(mut g: Game, i: u64, dt: f32) {
                 let n = nb(c, j)
                 if n >= 0i64 {
                     let nc = n.to_u64()
-                    if (g.blocked[nc] == 0u8 || g.blocked[nc] >= 3u8) && g.hc[nc] > best {
+                    if passable(g.blocked[nc]) && g.hc[nc] > best {
                         best = g.hc[nc]
                         tx = (nc % N).to_f32() + 0.5 + z.ox
                         ty = (nc / N).to_f32() + 0.5 + z.oy

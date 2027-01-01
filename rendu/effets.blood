@@ -34,11 +34,11 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
     let jy = jy0 - 13.0 * g.kz * g.zoom
     let sw = std.f32.max(7.0, 0.42 * g.zoom)
     let sh = std.f32.max(10.0, 0.6 * g.zoom)
-    let tot = ABBEY_HP.to_f32() * sw + (ABBEY_HP.to_f32() - 1.0) * 2.0
+    let tot = g.sc.hp.to_f32() * sw + (g.sc.hp.to_f32() - 1.0) * 2.0
     let hit = if g.shake > 0.0 { 1.0 } else { 0.0 }
     rect(mut g.out, jx - tot * 0.5 - 5.0, jy - 5.0, tot + 10.0, sh + 10.0, rgba(0.03 + 0.9 * hit, 0.05, 0.07, 0.88))
     let hpn = if g.hp > 0i64 { g.hp.to_u64() } else { 0u64 }
-    for i in 0..ABBEY_HP.to_u64() {
+    for i in 0..g.sc.hp.to_u64() {
         let x = jx - tot * 0.5 + i.to_f32() * (sw + 2.0)
         let c = if i >= hpn { rgba(0.2, 0.22, 0.25, 1.0) } else if hpn > 12u64 { rgba(0.35, 0.85, 0.4, 1.0) } else if hpn > 5u64 { rgba(1.0, 0.68, 0.15, 1.0) } else { rgba(1.0, 0.2, 0.15, 0.7 + 0.3 * std.f32.sin(g.time * 8.0)) }
         rect(mut g.out, x, jy, sw, sh, c)
@@ -177,7 +177,7 @@ fn gauge(mut g: Game) {
         diamond(mut g.out, x + 31.0, cy, 3.5, 3.5, c)
     }
     if g.phase != PH_WON && g.phase != PH_LOST {
-        let ly = y0 + hgt * (1.0 - mode_low(g.mode, g.wave) / top)
+        let ly = y0 + hgt * (1.0 - sc_low(g.sc, g.wave) / top)
         rect(mut g.out, x - 6.0, ly - 1.0, 20.0, 2.0, rgba(1.0, 0.75, 0.2, 1.0))
         tri1(mut g.out, x - 8.0, ly - 5.0, x - 2.0, ly, x - 8.0, ly + 5.0, rgba(1.0, 0.75, 0.2, 1.0))
     }

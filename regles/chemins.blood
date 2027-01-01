@@ -73,13 +73,13 @@ pub fn is_goal(g: Game, c: u64) -> bool {
 }
 
 pub fn flow(mut g: Game) {
-    for k in 0..4u64 {
+    for k in 0..Z_KINDS {
         let wade = z_wade(k)
         let base = k * N * N
         for c in 0..(N * N) { g.dist[base + c] = INF }
         let heap: Vec<u64> = []
         for c in 0..(N * N) {
-            if is_goal(g, c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+            if is_goal(g, c) && passable(g.blocked[c]) {
                 g.dist[base + c] = 0u32
                 heap_push(mut heap, c)
             }
@@ -109,7 +109,7 @@ pub fn flow(mut g: Game) {
 
 pub fn preview(mut g: Game) {
     let keep = g.tide
-    g.tide = mode_low(g.mode, g.wave)
+    g.tide = sc_low(g.sc, g.wave)
     flow(mut g)
     g.route.clear()
     g.wopen.clear()
@@ -158,9 +158,9 @@ pub fn ghost_tick(mut g: Game) {
     g.ghost_bad = false
     if want >= 0i64 {
         let c = want.to_u64()
-        g.blocked[c] = 2u8
+        g.blocked[c] = B_TOUR
         if island_ok(g) { preview(mut g) } else { g.ghost_bad = true }
-        g.blocked[c] = 0u8
+        g.blocked[c] = B_LIBRE
         if g.ghost_bad { preview(mut g) } else { flow(mut g) }
     } else {
         preview(mut g)
@@ -171,7 +171,7 @@ pub fn island_ok(g: Game) -> bool {
     let seen: Vec<u8> = Vec.filled<u8>(N * N, 0u8)
     let q: Vec<u64> = []
     for c in 0..(N * N) {
-        if is_goal(g, c) && g.blocked[c] != 1u8 && g.blocked[c] != 2u8 {
+        if is_goal(g, c) && passable(g.blocked[c]) {
             seen[c] = 1u8
             q.push(c)
         }
@@ -185,11 +185,11 @@ pub fn island_ok(g: Game) -> bool {
             if n >= 0i64 {
                 let nc = n.to_u64()
                 let b = g.blocked[nc]
-                let ok = (b == 0u8 || b >= 3u8) && g.hc[nc] > 4.0
+                let ok = passable(b) && g.hc[nc] > 4.0
                 let diag_ok = if j >= 4u64 {
                     let a = (c / N) * N + nc % N
                     let bb = (nc / N) * N + c % N
-                    (g.blocked[a] == 0u8 || g.blocked[a] >= 3u8) && (g.blocked[bb] == 0u8 || g.blocked[bb] >= 3u8)
+                    passable(g.blocked[a]) && passable(g.blocked[bb])
                 } else { true }
                 if ok && diag_ok && seen[nc] == 0u8 {
                     seen[nc] = 1u8

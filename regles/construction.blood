@@ -10,7 +10,7 @@ pub fn tower_at(g: Game, cx: u64, cy: u64) -> i64 {
 }
 
 pub fn can_build(g: Game, kind: u64, c: u64) -> bool {
-    if g.blocked[c] != 0u8 { return false }
+    if g.blocked[c] != B_LIBRE { return false }
     if g.tide - g.hc[c] > 0.02 { return false }
     if !t_low(kind) && g.hc[c] < HIGH + 0.1 { return false }
     true
@@ -18,9 +18,9 @@ pub fn can_build(g: Game, kind: u64, c: u64) -> bool {
 
 pub fn why_not(g: Game, kind: u64, c: u64) -> str {
     let b = g.blocked[c]
-    if b == 2u8 || b == 4u8 { return "Case déjà occupée par une tour" }
-    if b == 1u8 { return "Case occupée par un bâtiment, un arbre ou un rocher" }
-    if b == 3u8 { return "Trop près d'un bâtiment ou d'une épave" }
+    if b == B_TOUR || b == B_PIEGE { return "Case déjà occupée par une tour" }
+    if b == B_OBSTACLE { return "Case occupée par un bâtiment, un arbre ou un rocher" }
+    if b == B_BORD { return "Trop près d'un bâtiment ou d'une épave" }
     if g.tide - g.hc[c] > 0.02 { return "Case sous l'eau" }
     "Trop bas : la pleine mer couvre cette case. Cloche, herse et filet tiennent sur l'estran"
 }
@@ -39,11 +39,11 @@ pub fn try_build(mut g: Game, kind: u64, c: u64) -> bool {
         return false
     }
     if t_low(kind) {
-        g.blocked[c] = 4u8
+        g.blocked[c] = B_PIEGE
     } else {
-        g.blocked[c] = 2u8
+        g.blocked[c] = B_TOUR
         if !island_ok(g) {
-            g.blocked[c] = 0u8
+            g.blocked[c] = B_LIBRE
             say(mut g, "Impossible : il faut laisser un passage vers l'abbaye")
             return false
         }
@@ -81,7 +81,7 @@ pub fn sell(mut g: Game, i: u64) {
     let refund = t_paid(t) * SELL_NUM / SELL_DEN
     g.coins = g.coins + refund
     sfx(mut g, 6u64)
-    g.blocked[t.cy * N + t.cx] = 0u8
+    g.blocked[t.cy * N + t.cx] = B_LIBRE
     let last = g.towers.len() - 1u64
     g.towers[i] = g.towers[last]
     g.towers.truncate(last)
