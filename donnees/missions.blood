@@ -19,7 +19,7 @@ pub fn mission(i: u64) -> Scenario {
         1u64 => Scenario { scene: 1i64, max_towers: 10u64, coins: 720u64, arms: arms_of([T_ARBALETE, T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE]), all_arms: true, ..b },
         2u64 => Scenario { scene: 2i64, arms: arms_of([T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE]), all_arms: true, coins: 760u64, ..b },
         3u64 => Scenario { scene: 3i64, cycle: true, start: 2u64, coins: 600u64, ..b },
-        4u64 => Scenario { scene: 4i64, arms: arms_of([T_BOMBARDE, T_SALIERE, T_CLOCHE, T_HERSE, T_FEU, T_FILET, T_CORNE]), all_arms: true, coins: 1300u64, ..b },
+        4u64 => Scenario { scene: 4i64, arms: arms_of([T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE, T_FEU, T_FILET, T_CORNE]), all_arms: true, coins: 1150u64, ..b },
         5u64 => Scenario { scene: 5i64, max_towers: 8u64, coins: 800u64, start: 4u64, all_arms: true, arms: arms_of([T_ARBALETE, T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE, T_FEU]), ..b },
         6u64 => Scenario { scene: 6i64, arms: arms_of([T_SALIERE, T_CLOCHE, T_FEU, T_POIX]), all_arms: true, coins: 1400u64, start: 3u64, ..b },
         7u64 => Scenario { scene: 7i64, hp: 5i64, coins: 950u64, start: 3u64, ..b },
