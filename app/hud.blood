@@ -19,13 +19,19 @@ pub fn menu_rows(g: Game) -> u64 { if g.mode == MODE_MISSION { (MISSIONS + 2u64)
 pub fn pan_dims(g: Game, p: u64) -> (f32, f32) {
     if p == PAN_MENU {
         let tot = menu_rows(g).to_f32() * menu_rowh(g) - 12.0
-        (std.num.clamp(g.h - 270.0, std.f32.min(menu_rowh(g), tot), tot), tot)
+        (std.num.clamp(g.h - 200.0, std.f32.min(menu_rowh(g), tot), tot), tot)
     } else {
         let tot = KINDS.to_f32() * CARD - 6.0
         (std.num.clamp(g.h - 128.0 - DETAIL, std.f32.min(2.0 * CARD, tot), tot), tot)
     }
 }
-pub fn menu_rowh(g: Game) -> f32 { if g.mode == MODE_MISSION { 124.0 } else { 197.0 } }
+// Hauteur commune des cartes de mission : celle de la carte qui a le plus de lignes de regles.
+pub fn mission_cardh() -> f32 {
+    let most = 1u64
+    for i in 0..MISSIONS { most = std.num.max(most, mission_rules(mission(i)).len()) }
+    56.0 + 19.0 * most.to_f32()
+}
+pub fn menu_rowh(g: Game) -> f32 { if g.mode == MODE_MISSION { mission_cardh() + 12.0 } else { 197.0 } }
 fn next_text(g: Game) -> str {
     if g.bench { return "Banc d'essai : toutes les armes, écus illimités. Décors en haut de l'écran" }
     if g.sc.mission >= 0i64 { return "Mission ${g.sc.mission + 1i64} : ${mission_name(g.sc.mission.to_u64())}" }
@@ -313,7 +319,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                                       let open = mission_open(g, i)
                                       let done = mission_done(g, i)
                                       let sc = mission(i)
-                                      v.col("mc${i}", ui.Box { w: .Fixed(300.0), gap: 2.0, pad: ui.Insets.all(8.0), style: if !open { card_off } else if done { scard } else { scard_on } }) { mut v =>
+                                      v.col("mc${i}", ui.Box { w: .Fixed(300.0), h: .Fixed(mission_cardh()), gap: 2.0, justify: .Center, pad: ui.Insets.xy(16.0, 8.0), style: if !open { card_off } else if done { scard } else { scard_on } }) { mut v =>
                                           if open { v.on_click(Msg.Mission { i }) }
                                           v.text("n", "${i + 1u64} · ${mission_name(i)}${if done { "  ✓" } else { "" }}", if open { name } else { name_off })
                                           v.text("s", scene_name(sc.scene.to_u64()), if open { gold } else { small_off })

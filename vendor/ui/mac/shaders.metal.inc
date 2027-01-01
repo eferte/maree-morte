@@ -615,7 +615,8 @@ vertex TriVOut tri_vs(
     out.fast = 0u;
     out.tint = float4(1.0f, 1.0f, 1.0f, 0.0f);
     uint cix = t.meta.x;
-    if ((t.meta.y & 56u) == 56u && !(cix != 0xFFFFFFFFu && cix < 16384u)) {
+    // Maree Mortelle : meme decoupe par un panneau defilant, le triangle garde ce chemin (la decoupe se fait au fragment).
+    if ((t.meta.y & 56u) == 56u) {
         out.fast = 1u;
         if (vid == 0u) { out.pt = t.a; out.col = float4(t.ink_a); }
         else if (vid == 1u) { out.pt = t.b; out.col = float4(t.ink_b); }
@@ -670,6 +671,13 @@ fragment float4 tri_fs(
 ) {
     constexpr sampler bm_samp(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
     float2 fwuv = fwidth(in.col.xy);
+    if (in.fast != 0u) {
+        uint fcix = tris[in.iid].meta.x;
+        if (fcix != 0xFFFFFFFFu && fcix < 16384u) {
+            float2 fpt = frag_pt(in.pos, u.viewport_pt, target_px, u.scale);
+            if (clip_coverage(clips[fcix], fpt, 0.5f / max(u.scale, 1.0f)) <= 0.5f) discard_fragment();
+        }
+    }
     if (in.fast == 4u && in.tint.a > 14.5f) {
         float4 tc = tree_tex.sample(bm_samp, in.col.xy);
         float ta = saturate((tc.a - 0.3f) / 0.4f);

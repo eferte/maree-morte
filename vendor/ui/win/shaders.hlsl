@@ -629,7 +629,8 @@ TriVOut tri_vs(uint vid : SV_VertexID, uint inst_id : SV_InstanceID) {
     outv.fast = 0u;
     outv.tint = float4(1.0, 1.0, 1.0, 0.0);
     uint cix = t.meta.x;
-    if ((t.meta.y & 56u) == 56u && !(cix != 0xFFFFFFFFu && cix < clip_count)) {
+    // Maree Mortelle : meme decoupe par un panneau defilant, le triangle garde ce chemin (la decoupe se fait au fragment).
+    if ((t.meta.y & 56u) == 56u) {
         outv.fast = 1u;
         if (vid == 0u) { outv.pt = t.a; outv.col = unpack_f16x4(t.ink_a); }
         else if (vid == 1u) { outv.pt = t.b; outv.col = unpack_f16x4(t.ink_b); }
@@ -676,6 +677,12 @@ TriVOut tri_vs(uint vid : SV_VertexID, uint inst_id : SV_InstanceID) {
 
 float4 tri_fs(TriVOut inp) : SV_Target0 {
     float2 fwuv = fwidth(inp.col.xy);
+    if (inp.fast != 0u) {
+        uint fcix = tris[inp.iid].meta.x;
+        if (fcix != 0xFFFFFFFFu && fcix < clip_count) {
+            if (clip_coverage(clips[fcix], inp.pt, 0.5 / max(scale, 1.0)) <= 0.5) { discard; }
+        }
+    }
     if (inp.fast == 4u && inp.tint.a > 14.5) {
         float4 tc = tree_tex.Sample(image_samp, inp.col.xy);
         float ta = saturate((tc.a - 0.3) / 0.4);

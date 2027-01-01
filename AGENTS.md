@@ -26,6 +26,7 @@ Le compilateur n'impose pas ces couches : c'est une convention à respecter. Le 
 - Changer les noyés ou la difficulté des marées : `donnees/noyes.blood`, `donnees/vagues.blood`. Écus de départ, vente, améliorations, reliquaires : `donnees/economie.blood`.
 - Ajouter une arme : identifiant `T_*` et lignes de chaque table dans `donnees/armes.blood` et `donnees/textes.blood` (monter `KINDS`), comportement dans `tower_tick` (`regles/tours.blood`), dessin dans `draw_tower` (`rendu/acteurs.blood`), modèle `.bsm` ajouté à la liste `names` de `main.blood`, test dans `jeu_tests.blood`.
 - Changer le comportement d'une arme : `regles/tours.blood` ; d'un projectile : `regles/tirs.blood` ; des noyés : `regles/noyes.blood` ; les phases de la marée : `regles/maree.blood`.
+- Les triangles du jeu (scène, vignettes) ont leur chemin propre dans trois shaders à tenir ensemble : `web/mm.js`, `vendor/ui/mac/shaders.metal.inc` (compilé au lancement) et `vendor/ui/win/shaders.hlsl`, dont le binaire `shaders_dxil.inc` se régénère sur PC avec `sh vendor/ui/win/build-dxil.sh` (il faut `dxc`). La découpe des vignettes par un panneau défilant en dépend.
 - Une zone qui défile (menu, arsenal) : `panneau` dans `app/panneau.blood`, un état `Defile` par panneau dans `Game`, ses hauteurs dans `pan_dims`. Ne pas refaire de défilement à la main.
 - Changer l'aspect : `rendu/`. Le HUD : `app/hud.blood`. Une touche ou un clic : `Msg` et `on` dans `app/entrees.blood`, liaison dans `draw`.
 
