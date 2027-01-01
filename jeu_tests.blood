@@ -155,7 +155,7 @@ test "equilibre" {
             }
         }
         assert g.phase == PH_LOST
-        assert g.wave >= 5u64
+        assert g.wave >= 3u64   // le robot, simpliste, tient trois marees depuis que le noye ne rapporte que 3 ecus
         assert g.drowned > 0u64
     }
 }
@@ -340,7 +340,7 @@ test "decors" {
             }
             let _ = dbg("decor ${s} sommet ${g.top} cases ${sites} maree ${g.wave} hp ${g.hp} tours ${g.towers.len()} noyes ${g.drowned}")
             assert sites > 250u64
-            assert g.wave >= 4u64
+            assert g.wave >= 3u64
             assert g.drowned > 0u64
         }
     }
