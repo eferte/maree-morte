@@ -14,10 +14,7 @@ namespace zombies
     Wheel { d: f32, precise: bool }
     List { d: i64 }
     ListWheel { d: f32, precise: bool }
-    MenuRow { d: i64 }
-    MenuDrag { k: u64, r: f32, d: f32 }
-    Bar { y: f32, h: f32 }
-    BarUp
+    Defiler { p: u64, k: u64, r: f32, t: f32 }
     Music
     Sounds
     Vol { music: bool, v: u64 }
@@ -219,76 +216,23 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Music => { g.music = !g.music }
         Msg.Sounds => { g.sounds = !g.sounds }
         Msg.List { d } => {
-            let most = (KINDS - list_vis(g)).to_i64()
-            g.ltop = std.num.clamp(std.num.min(g.ltop.to_i64(), most) + d, 0i64, most).to_u64()
+            let (vue, tot) = pan_dims(g, PAN_ARSENAL)
+            defile_roll(mut g.parm, d.to_f32() * CARD, vue, tot)
         }
         Msg.ListWheel { d, precise } => {
-            // Molette : un cran = une arme. Geste continu (pave tactile, navigateur) : une arme tous les 40 points.
-            let n = 0i64
-            if precise {
-                g.lacc = g.lacc + d
-                n = (g.lacc / 40.0).to_i64()
-                g.lacc = g.lacc - n.to_f32() * 40.0
-            } else if d < 0.0 {
-                n = -1i64
-            } else if d > 0.0 {
-                n = 1i64
-            }
-            let most = (KINDS - list_vis(g)).to_i64()
-            g.ltop = std.num.clamp(std.num.min(g.ltop.to_i64(), most) + n, 0i64, most).to_u64()
+            // Molette : un cran = une arme. Geste continu (pave tactile, navigateur) : au point pres.
+            let (vue, tot) = pan_dims(g, PAN_ARSENAL)
+            defile_roll(mut g.parm, if precise { d } else if d < 0.0 { 0.0 - CARD } else if d > 0.0 { CARD } else { 0.0 }, vue, tot)
         }
-        Msg.Bar { y, h } => {
-            // Le curseur de la barre se centre sous le pointeur.
-            g.bar = true
-            let nv = list_vis(g)
-            let most = KINDS - nv
-            let haut = std.f32.max(h, 1.0)
-            let f = (y - haut * nv.to_f32() / KINDS.to_f32() * 0.5) / haut
-            g.ltop = std.num.clamp((f * KINDS.to_f32() + 0.5).to_i64(), 0i64, most.to_i64()).to_u64()
-        }
-        Msg.BarUp => { g.bar = false }
-        Msg.MenuDrag { k, r, d } => {
-            // k : 0 appui sur la piste (r = hauteur relative), 1 saisie du curseur, 2 glisser (d = course relative), 3 fin.
-            let nv = menu_vis(g)
-            let all = menu_rows(g)
-            let most = (all - nv).to_i64()
-            if k == 0u64 {
-                let top = std.num.min(g.mtop, all - nv)
-                let inside = r >= top.to_f32() / all.to_f32() && r <= (top + nv).to_f32() / all.to_f32()
-                if !inside { g.mtop = std.num.clamp((r * all.to_f32() - nv.to_f32() * 0.5 + 0.5).to_i64(), 0i64, most).to_u64() }
-            }
-            if k <= 1u64 {
-                g.mbar = true
-                g.mb0 = std.num.min(g.mtop, all - nv)
-            } else if k == 2u64 {
-                if g.mbar {
-                    let f = d * all.to_f32()
-                    let n = if f < 0.0 { (f - 0.5).to_i64() } else { (f + 0.5).to_i64() }
-                    g.mtop = std.num.clamp(g.mb0.to_i64() + n, 0i64, most).to_u64()
-                }
-            } else {
-                g.mbar = false
-            }
-        }
-        Msg.MenuRow { d } => {
-            let most = (menu_rows(g) - menu_vis(g)).to_i64()
-            g.mtop = std.num.clamp(std.num.min(g.mtop.to_i64(), most) + d, 0i64, most).to_u64()
+        Msg.Defiler { p, k, r, t } => {
+            let (vue, tot) = pan_dims(g, p)
+            if p == PAN_MENU { defile_drag(mut g.pmenu, k, r, t, vue, tot) } else { defile_drag(mut g.parm, k, r, t, vue, tot) }
         }
         Msg.Wheel { d, precise } => {
             if g.menu {
                 // Menu ouvert : la molette fait defiler ses rangees au lieu de zoomer la carte.
-                let n = 0i64
-                if precise {
-                    g.macc = g.macc + d
-                    n = (g.macc / 60.0).to_i64()
-                    g.macc = g.macc - n.to_f32() * 60.0
-                } else if d < 0.0 {
-                    n = -1i64
-                } else if d > 0.0 {
-                    n = 1i64
-                }
-                let most = (menu_rows(g) - menu_vis(g)).to_i64()
-                g.mtop = std.num.clamp(std.num.min(g.mtop.to_i64(), most) + n, 0i64, most).to_u64()
+                let (vue, tot) = pan_dims(g, PAN_MENU)
+                defile_roll(mut g.pmenu, if precise { d } else if d < 0.0 { -70.0 } else if d > 0.0 { 70.0 } else { 0.0 }, vue, tot)
                 return
             }
             // Molette : un cran = un pas de 12 %. Trackpad (défilement fin, pincement) : zoom proportionnel
@@ -305,9 +249,8 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 g.pick = -1i64
             } else {
                 g.pick = if g.pick == k { -1i64 } else { k }
-                let nv = list_vis(g)
-                if k.to_u64() < g.ltop { g.ltop = k.to_u64() }
-                if k.to_u64() >= g.ltop + nv { g.ltop = k.to_u64() + 1u64 - nv }
+                let (vue, tot) = pan_dims(g, PAN_ARSENAL)
+                defile_show(mut g.parm, k.to_f32() * CARD, k.to_f32() * CARD + CARD - 6.0, vue, tot)
             }
             g.sel = -1i64
         }
@@ -317,7 +260,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Mode { m } => {
             if g.menu && m < MODES {
                 g.mode = m
-                g.mtop = 0u64
+                g.pmenu = Defile {}
                 g.sc = scenario(m)
                 preview(mut g)
             }

@@ -49,6 +49,9 @@ pub const Z_GONE: u64 = 4u64
 @derive(Copy) pub struct Part { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, life: f32, max: f32, size: f32, r: f32, g: f32, b: f32 }
 @derive(Copy) pub struct Ring { x: f32, y: f32, t: f32, max: f32, rad: f32 }
 
+// Etat d'un panneau defilant : defilement en points, curseur saisi, defilement au moment de la saisie.
+@derive(Copy) pub struct Defile { off: f32 = 0.0, held: bool = false, at: f32 = 0.0 }
+
 pub struct Game {
     rng: std.rand.Rng
     meshes: Vec<Mesh> = []
@@ -140,13 +143,8 @@ pub struct Game {
     snd_last: Vec<u64> = []
     snd_voice: Vec<u64> = []
     lost_snd: bool = false
-    ltop: u64 = 0u64
-    mbar: bool = false    // la barre du menu est saisie
-    mb0: u64 = 0u64       // rangee du haut a la saisie
-    mtop: u64 = 0u64   // premiere rangee visible du menu, quand la fenetre est trop basse pour toutes
-    macc: f32 = 0.0
-    lacc: f32 = 0.0       // defilement fin de la liste pas encore converti en armes
-    bar: bool = false     // la barre de la liste est saisie
+    pmenu: Defile = Defile {}   // defilement du menu des terrains et des missions
+    parm: Defile = Defile {}    // defilement de la liste des armes
     thumbs: Vec<Vec<ui.engine.TriInst>> = []
     sthumbs: Vec<Vec<ui.engine.TriInst>> = []
     lvl_note: str = ""

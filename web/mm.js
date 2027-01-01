@@ -17,8 +17,8 @@ precision highp float; precision highp int;
 layout(location=0) in vec2 a; layout(location=1) in vec2 b; layout(location=2) in vec2 c;
 layout(location=3) in vec4 ia; layout(location=4) in vec4 ib; layout(location=5) in vec4 ic;
 layout(location=6) in uvec4 meta;
-uniform vec2 taille;
-out vec4 col; flat out uint genre; flat out vec4 tint;
+uniform vec2 taille; uniform vec4 coupes[32];
+out vec4 col; flat out uint genre; flat out vec4 tint; out vec2 pos; flat out vec4 coupe;
 void main() {
   vec2 p = gl_VertexID == 0 ? a : gl_VertexID == 1 ? b : c;
   col = gl_VertexID == 0 ? ia : gl_VertexID == 1 ? ib : ic;
@@ -49,12 +49,15 @@ void main() {
     genre = 2u;
     tint = vec4(float(tw & 255u), float((tw >> 8u) & 255u), float((tw >> 16u) & 255u), float(tw >> 24u) * (170.0 / 255.0)) / 170.0;
   }
+  pos = p;
+  // Découpe de la boîte qui contient le triangle (panneau défilant) : indice dans la table de la trame.
+  coupe = meta.x < 32u ? coupes[meta.x] : vec4(-1.0e6, -1.0e6, 2.0e6, 2.0e6);
   gl_Position = vec4(p.x / taille.x * 2.0 - 1.0, 1.0 - p.y / taille.y * 2.0, nz * 2.0 - 1.0, 1.0);
 }`
 const FS = `#version 300 es
 precision highp float; precision highp int;
 #define saturate(x) clamp(x, 0.0, 1.0)
-in vec4 col; flat in uint genre; flat in vec4 tint;
+in vec4 col; flat in uint genre; flat in vec4 tint; in vec2 pos; flat in vec4 coupe;
 uniform sampler2D sol; uniform sampler2D arbres;
 out vec4 o;
 float bm_h21(vec2 p) {
@@ -217,6 +220,7 @@ vec4 ecran(vec4 pm) {
   return vec4(clamp(s, 0.0, 1.0) * al, al);
 }
 void main() {
+  if (pos.x < coupe.x || pos.y < coupe.y || pos.x > coupe.x + coupe.z || pos.y > coupe.y + coupe.w) discard;
   vec2 fwuv = fwidth(col.xy);
   if (genre == 4u && tint.a > 14.5) {
     vec4 tc = texture(arbres, col.xy);
@@ -256,6 +260,8 @@ function peintre(canvas) {
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog))
   gl.useProgram(prog)
   const taille = gl.getUniformLocation(prog, 'taille')
+  const coupes = gl.getUniformLocation(prog, 'coupes')
+  const table = new Float32Array(128)
   gl.uniform1i(gl.getUniformLocation(prog, 'sol'), 0)
   gl.uniform1i(gl.getUniformLocation(prog, 'arbres'), 1)
   const tampon = gl.createBuffer()
@@ -286,7 +292,7 @@ function peintre(canvas) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   }
   // Dessine `n` triangles pris dans `vue` (octets).
-  const peindre = (vue, n, largeur, hauteur, echelle) => {
+  const peindre = (vue, n, largeur, hauteur, echelle, clips, nclips) => {
     const w = Math.round(largeur * echelle), h = Math.round(hauteur * echelle)
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     gl.viewport(0, 0, w, h)
@@ -295,6 +301,14 @@ function peintre(canvas) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     if (n === 0) return
     gl.uniform2f(taille, largeur, hauteur)
+    // Table des découpes de la trame : 32 octets par entrée, le rectangle en tête (x, y, largeur, hauteur).
+    const nc = Math.min(nclips || 0, 32)
+    const lu = nc ? new DataView(clips.buffer, clips.byteOffset, clips.byteLength) : null
+    for (let i = 0; i < 32; i++) {
+      const ok = i < nc && (i + 1) * 32 <= clips.byteLength
+      for (let k = 0; k < 4; k++) table[i * 4 + k] = ok ? lu.getFloat32(i * 32 + k * 4, true) : (k < 2 ? -1e6 : 2e6)
+    }
+    gl.uniform4fv(coupes, table)
     gl.bufferData(gl.ARRAY_BUFFER, vue, gl.DYNAMIC_DRAW)
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, n)
   }
@@ -439,8 +453,8 @@ globalThis.__mm = {
     if (progres !== progresVu) { progresVu = progres; localStorage.setItem(CLE, `m${progres & 0xffffffffn},${progres >> 32n}`) }
     // La scène est le premier lot de triangles : la page la peint sous l'interface, les vignettes dessus.
     const vue = frame.tris
-    scene.peindre(vue.subarray(0, fond * 64), fond, largeur, hauteur, echelle)
-    dessus.peindre(vue.subarray(fond * 64, total * 64), total - fond, largeur, hauteur, echelle)
+    scene.peindre(vue.subarray(0, fond * 64), fond, largeur, hauteur, echelle, frame.clips, frame.clipCount)
+    dessus.peindre(vue.subarray(fond * 64, total * 64), total - fond, largeur, hauteur, echelle, frame.clips, frame.clipCount)
     sons()
     stats.images++
     stats.triangles = total

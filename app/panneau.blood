@@ -1,0 +1,82 @@
+// panneau.blood - Panneau defilant generique : une fenetre de vue decoupee sur un contenu plus haut
+// qu'elle, deplace au point pres, avec une barre dont le curseur se saisit. Le contenu (grille de
+// cartes, liste en colonne...) est fourni par l'appelant ; le panneau ne connait que sa hauteur.
+namespace zombies
+
+pub const PAN_MENU: u64 = 0u64     // grille des terrains ou des missions
+pub const PAN_ARSENAL: u64 = 1u64  // liste des armes
+
+// Defilement effectif, borne a ce que le contenu permet.
+pub fn defile_off(d: Defile, vue: f32, total: f32) -> f32 { std.num.clamp(d.off, 0.0, std.f32.max(0.0, total - vue)) }
+
+// Molette : avance de `pas` points.
+pub fn defile_roll(mut d: Defile, pas: f32, vue: f32, total: f32) {
+    d.off = std.num.clamp(defile_off(d, vue, total) + pas, 0.0, std.f32.max(0.0, total - vue))
+}
+
+// Barre. k : 0 appui sur la piste (r = hauteur relative), 1 saisie du curseur, 2 glisser (t = course
+// relative a la piste), 3 fin.
+pub fn defile_drag(mut d: Defile, k: u64, r: f32, t: f32, vue: f32, total: f32) {
+    let most = std.f32.max(0.0, total - vue)
+    d.off = defile_off(d, vue, total)
+    if k == 0u64 {
+        let inside = r >= d.off / total && r <= (d.off + vue) / total
+        if !inside { d.off = std.num.clamp(r * total - vue * 0.5, 0.0, most) }
+    }
+    if k <= 1u64 {
+        d.held = true
+        d.at = d.off
+    } else if k == 2u64 {
+        if d.held { d.off = std.num.clamp(d.at + t * total, 0.0, most) }
+    } else {
+        d.held = false
+    }
+}
+
+// Amene la bande [y0, y1] du contenu dans la vue.
+pub fn defile_show(mut d: Defile, y0: f32, y1: f32, vue: f32, total: f32) {
+    d.off = defile_off(d, vue, total)
+    if y0 < d.off { d.off = y0 }
+    if y1 > d.off + vue { d.off = y1 - vue }
+}
+
+// Dessine le panneau `p` : `b` dispose le contenu (largeur, espacement, alignement), `vue` est la
+// hauteur visible, `total` celle du contenu, `larg` la largeur de la barre.
+pub fn panneau(mut v: ui.View<Msg>, key: str, p: u64, d: Defile, b: ui.Box, vue: f32, total: f32, larg: f32, body: |mut ui.View<Msg>| -> ()) {
+    let clip = v.style(ui.Style { clip_children: true })
+    let piste = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 32u8, 42u8, 1.0)), radius: 5.0 })
+    let curseur = v.style(ui.Style { bg: .Some(if d.held { ui.Color.srgb(170u8, 196u8, 214u8, 1.0) } else { ui.Color.srgb(120u8, 146u8, 164u8, 1.0) }), radius: 5.0 })
+    let off = defile_off(d, vue, total)
+    v.row(key, ui.Box { w: b.w, h: .Fixed(vue), gap: 8.0 }) { mut v =>
+        // La vue decoupe ; le contenu, aligne en bas d'une boite plus haute de `off`, remonte d'autant.
+        v.col("vue", ui.Box { w: b.w, h: .Fixed(vue), justify: .End, style: clip }) { mut v =>
+            v.col("contenu", ui.Box { h: .Fixed(vue + off), ..b }, body)
+        }
+        if total > vue + 0.5 {
+            let haut = vue * vue / total
+            let avant = vue * off / total
+            v.col("piste", ui.Box { w: .Fixed(larg), h: .Fixed(vue), style: piste }) { mut v =>
+                v.row("av", ui.Box { h: .Fixed(avant) }, |mut _v| {})
+                v.row("cu", ui.Box { h: .Fixed(haut), style: curseur }) { mut v =>
+                    // Saisie du curseur : il ne saute pas, il suit le pointeur.
+                    v.on_drag { ev =>
+                        match ev.kind {
+                            ui.DragKind.Start => Option.Some(Msg.Defiler { p, k: 1u64, r: 0.0, t: 0.0 }),
+                            ui.DragKind.Move => Option.Some(Msg.Defiler { p, k: 2u64, r: 0.0, t: (ev.y - ev.start_y) / vue }),
+                            _ => Option.Some(Msg.Defiler { p, k: 3u64, r: 0.0, t: 0.0 }),
+                        }
+                    }
+                }
+                v.row("ap", ui.Box { h: .Fixed(std.f32.max(0.0, vue - avant - haut)) }, |mut _v| {})
+                // Appui sur la piste : le curseur vient sous le pointeur, puis le suit.
+                v.on_drag { ev =>
+                    match ev.kind {
+                        ui.DragKind.Start => Option.Some(Msg.Defiler { p, k: 0u64, r: ev.ratio_y(), t: 0.0 }),
+                        ui.DragKind.Move => Option.Some(Msg.Defiler { p, k: 2u64, r: 0.0, t: (ev.y - ev.start_y) / vue }),
+                        _ => Option.Some(Msg.Defiler { p, k: 3u64, r: 0.0, t: 0.0 }),
+                    }
+                }
+            }
+        }
+    }
+}
