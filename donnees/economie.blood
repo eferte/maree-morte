@@ -13,7 +13,7 @@ pub const UP_DMG: f32 = 0.4 // degats gagnes par amelioration
 pub const UP_RANGE: f32 = 0.1 // portee gagnee par amelioration
 pub const LEVEL_DMG: f32 = 0.2 // degats gagnes par niveau de la partie (un niveau toutes les 10 marees)
 
-pub const RELIC_BOOST: f32 = 1.25 // multiplicateur d'un reliquaire voisin
+pub const RELIC_BOOST: f32 = 1.35 // multiplicateur d'un reliquaire voisin
 pub const RELIC_BOOST_UP: f32 = 0.1 // en plus par amelioration du reliquaire
 pub const RELIC_CAP: f32 = 2.5 // plafond du cumul des reliquaires
 

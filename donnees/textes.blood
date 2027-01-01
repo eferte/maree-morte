@@ -36,7 +36,7 @@ pub fn t_stats(k: u64) -> str {
         6u64 => "16 par seconde, puis brûlure 18/s · portée 4,6",
         7u64 => "Fige 2,5 s · se retend en 14 s · rayon 2,3",
         8u64 => "210 en zone · un tir toutes les 4,5 s · portée 16",
-        9u64 => "+25 % de dégâts à moins de 4,5 cases",
+        9u64 => "+35 % de dégâts à moins de 4,5 cases",
         10u64 => "154 à toute la file · un tir toutes les 2,2 s · portée 12",
         11u64 => "14 par tir · 7,7 tirs/s · portée 7",
         12u64 => "72 en zone · fige 2 s · un souffle toutes les 9 s · portée 6",
