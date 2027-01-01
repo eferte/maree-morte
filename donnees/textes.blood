@@ -46,11 +46,11 @@ pub fn mission_rules(sc: Scenario) -> Vec<str> {
 }
 
 pub fn scene_name(s: u64) -> str {
-    match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", 5u64 => "Le village de pêcheurs", 6u64 => "Le phare des brisants", 7u64 => "Le chantier naval", _ => "Les pierres levées" }
+    match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", 5u64 => "Le village de pêcheurs", 6u64 => "Le phare des brisants", 7u64 => "Le chantier naval", 8u64 => "Les pierres levées", 9u64 => "Le cirque ambulant", 10u64 => "Le marché", _ => "Le moulin à marée" }
 }
 
 pub fn goal_name(s: u64) -> str {
-    match s { 0u64 => "Abbaye", 1u64 => "Chapelle", 2u64 => "Capitainerie", 3u64 => "Grenier à sel", 4u64 => "Donjon", 5u64 => "Halle", 6u64 => "Grand phare", 7u64 => "Nef en chantier", _ => "Dolmen" }
+    match s { 0u64 => "Abbaye", 1u64 => "Chapelle", 2u64 => "Capitainerie", 3u64 => "Grenier à sel", 4u64 => "Donjon", 5u64 => "Halle", 6u64 => "Grand phare", 7u64 => "Nef en chantier", 8u64 => "Dolmen", 9u64 => "Chapiteau", 10u64 => "Beffroi", _ => "Moulin" }
 }
 
 pub fn z_name(k: u64) -> str { match k { 0u64 => "Noyé", 1u64 => "Coureur", 2u64 => "Bouffi", _ => "Scaphandrier" } }

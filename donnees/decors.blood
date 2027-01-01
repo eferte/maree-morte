@@ -1,7 +1,7 @@
 // decors.blood - table des decors : nombre, duree, vie des noyes par decor, arbres qui ternissent.
 namespace zombies
 
-pub const SCENES: u64 = 9u64
+pub const SCENES: u64 = 12u64
 pub const SCENE_LEN: u64 = 30u64
 
 pub fn scene_hp(s: u64) -> f32 {

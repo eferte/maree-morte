@@ -47,7 +47,7 @@ blood lint
 
 `zombies.mesure robot` (`robot_tests.blood`) fait jouer des parties entières à un robot et dure plusieurs minutes : l'exclure des tests courants avec `blood test --skip-tag mesure`, et le lancer à part avec `blood test -k "mesure robot" --release --timeout=3000` (journal dans `build/robot.log`).
 
-`zombies.decors` simule 30 marées sur les neuf décors et dépasse le délai par défaut de `blood test`, qui l'affiche alors en échec. Le lancer à part :
+`zombies.decors` simule des marées sur tous les décors et dépasse le délai par défaut de `blood test`, qui l'affiche alors en échec. Le lancer à part :
 
 ```sh
 blood test zombies.decors --engine native --timeout='zombies.decors=600'
@@ -58,3 +58,12 @@ Un rangement du code ne doit pas changer le comportement : comparer une image ho
 ```sh
 blood build zombies.main -o build/mareemortelle && ./build/mareemortelle --headless-render build/essai.png --frames 200
 ```
+
+## Terrains à forme particulière
+
+- Une carte (`assets/carteN.bin`) porte ses objets ; le type 8 marque des cases de pont (`g.bridge`) : `can_build` y refuse les tours et accepte les pièges. Ce n'est pas un état de `g.blocked`.
+- `g.linked` note, au chargement, quels débarquements sont reliés à l'abbaye par la terre ferme ; `island_ok` n'exige le passage que pour ceux-là.
+- `all_stranded` (regles/chemins.blood) : à pleine mer, s'il ne reste que des noyés au sec sans chemin, la marée suivante commence ; ils repartent quand `flow` leur rend un chemin.
+- Les formes viennent de `tools/build_assets.py` (`shape_twin`, `shape_bridge`, `shape_lagoon`, clés `shape`, `wrecks`, `extra` de `SCENES`). Le bâtiment à défendre reste au centre de la carte (28, 28) : le rendu et les règles le supposent.
+- Ajouter un décor : une entrée dans `SCENES` (build_assets.py), quatre modèles `dN_*`, une palette et un bloc dans `tools/build_sol.py`, `SCENES` dans `donnees/decors.blood`, les noms dans `donnees/textes.blood`, les maillages dans `mesh_names` (main.blood), une vignette `captures/vignettes/terrainN.jpg` puis `tools/build_vignettes.py` (son `N`).
+- `tools/build_sol.py` et `tools/build_vignettes.py` demandent numpy, pillow et scipy ; `tools/build_assets.py` tourne dans Blender (`blender -b --python tools/build_assets.py -- assets [noms...]`). Sans l'extension A.N.T. Landscape, le relief vient d'un bruit de repli.

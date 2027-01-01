@@ -432,3 +432,80 @@ test "victoire" {
         assert g.phase == PH_BUILD && g.sc.waves == 0u64
     }
 }
+
+// Les trois terrains a forme particuliere : ilot du cirque, pont du marche, lagune du moulin.
+test "terrains particuliers" {
+    provide { std.sys.Host } {
+        let g = Game { rng: std.rand.seeded(5u64) }
+        g.maps.push(read_file("carte.bin"))
+        for s in 1..SCENES { g.maps.push(read_file("carte${s}.bin")) }
+        let mb = g.maps[0u64].clone()
+        g.loaded = load_map(mut g, mb)
+
+        // Cirque : l'ilot reste au sec a pleine mer, coupe de l'abbaye ; le banc de sable le relie a basse mer.
+        set_scene(mut g, 9u64)
+        let islet = 0u64
+        for c in 0..(N * N) {
+            if islet == 0u64 && g.blocked[c] == B_LIBRE && g.hc[c] > HIGH + 0.3 && std.f32.hypot((c % N).to_f32() - 44.3, (c / N).to_f32() - 40.6) < 3.0 { islet = c }
+        }
+        assert islet > 0u64
+        let ix = (islet % N).to_f32() + 0.5
+        let iy = (islet / N).to_f32() + 0.5
+        assert g.hc[islet] > HIGH + 0.1
+        g.tide = HIGH
+        flow(mut g)
+        assert g.dist[islet] == INF
+        g.tide = 3.3
+        flow(mut g)
+        assert g.dist[islet] < INF
+        assert g.linked.len() == 5u64 && island_ok(g)
+        // Un noye refugie sur l'ilot ne retient pas la maree suivante, et repart quand la mer se retire.
+        g.tide = HIGH
+        flow(mut g)
+        g.phase = PH_CLEAN
+        g.zombies.push(Zombie { kind: 0u64, x: ix, y: iy, ox: 0.0, oy: 0.0, hp: 50.0, maxhp: 50.0, state: Z_WALK })
+        assert all_stranded(g)
+        update(mut g, 0.05)
+        assert g.phase == PH_BUILD && g.wave == 1u64 && g.zombies.len() == 1u64
+        launch(mut g)
+        let steps = 0u64
+        while g.phase == PH_EBB && steps < 4000u64 {
+            update(mut g, 0.05)
+            steps = steps + 1u64
+        }
+        assert g.zombies.len() == 0u64 || std.f32.hypot(g.zombies[0u64].x - ix, g.zombies[0u64].y - iy) > 2.0
+
+        // Marche : le pont ne porte que des pieges, et le chemin du faubourg le traverse.
+        restart(mut g)
+        set_scene(mut g, 10u64)
+        let deck = 28u64 * N + 9u64
+        assert g.bridge[deck] == 1u8
+        assert g.hc[deck] > HIGH + 0.1
+        assert !can_build(g, T_ARBALETE, deck)
+        assert can_build(g, T_HERSE, deck)
+        let over = false
+        for i in 0..g.route.len() { if g.bridge[g.route[i]] == 1u8 { over = true } }
+        assert over
+        let deep = 28u64 * N + 9u64 - 3u64 * N
+        g.tide = 0.1
+        assert !walkable(g, deep, 0.6)
+        assert island_ok(g)
+
+        // Moulin : la lagune est en eau aux petites marees, a sec aux grandes.
+        restart(mut g)
+        set_scene(mut g, 11u64)
+        let pond = 39u64 * N + 22u64
+        g.tide = 3.3
+        assert !walkable(g, pond, 0.35)
+        g.tide = 0.7
+        assert walkable(g, pond, 0.35)
+        for s in 9..SCENES {
+            restart(mut g)
+            set_scene(mut g, s)
+            assert g.wrecks.len() == 5u64 && g.landings.len() == 5u64
+            g.tide = 0.1
+            flow(mut g)
+            for i in 0..g.wrecks.len() { assert g.dist[g.wrecks[i]] < INF }
+        }
+    }
+}

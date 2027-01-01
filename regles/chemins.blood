@@ -167,7 +167,18 @@ pub fn ghost_tick(mut g: Game) {
     }
 }
 
+// Un passage a pied sec doit rester entre l'abbaye et chaque debarquement qui en avait un a l'origine
+// (un ilot separe par la mer n'en a pas : on peut s'y barricader).
 pub fn island_ok(g: Game) -> bool {
+    let seen = land_seen(g)
+    for i in 0..g.landings.len() {
+        if seen[g.landings[i]] == 0u8 && (i >= g.linked.len() || g.linked[i]) { return false }
+    }
+    true
+}
+
+// Cases reliees a l'abbaye par la terre que la pleine mer ne coupe pas.
+pub fn land_seen(g: Game) -> Vec<u8> {
     let seen: Vec<u8> = Vec.filled<u8>(N * N, 0u8)
     let q: Vec<u64> = []
     for c in 0..(N * N) {
@@ -198,9 +209,15 @@ pub fn island_ok(g: Game) -> bool {
             }
         }
     }
-    let all = true
-    for i in 0..g.landings.len() {
-        if seen[g.landings[i]] == 0u8 { all = false }
+    seen
+}
+
+// Vrai quand il ne reste que des noyes refugies au sec, sans chemin vers l'abbaye : la maree suivante peut
+// commencer, ils reprendront leur marche quand la mer se retirera.
+pub fn all_stranded(g: Game) -> bool {
+    for i in 0..g.zombies.len() {
+        let z = g.zombies[i]
+        if z.state != Z_WALK || g.dist[z.kind * N * N + cell_of(z.x, z.y)] < INF { return false }
     }
-    all
+    true
 }

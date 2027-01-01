@@ -1257,7 +1257,7 @@ def make_towers():
 
 N = 56
 BARS = [(20, 3.5), (140, 2.9), (255, 2.2), (320, 1.5), (80, 1.0)]
-T_ABBAYE, T_MAISON, T_CHENE, T_PIN, T_SAULE, T_BUISSON, T_ROCHER, T_EPAVE = range(8)
+T_ABBAYE, T_MAISON, T_CHENE, T_PIN, T_SAULE, T_BUISSON, T_ROCHER, T_EPAVE, T_PONT = range(9)
 
 
 def smooth(a, b, x):
@@ -1275,7 +1275,85 @@ SCENES = [
     dict(file="carte6.bin", top=10.2, amp=0.9, p=2.6, ax=0.9, ay=0.84, warp=0.9, bars=[(30, 3.5), (100, 2.9), (200, 2.2), (250, 1.5), (320, 1.0)], nb=4, grand=8, petit=34, seed=71, noise=31),
     dict(file="carte7.bin", bays=[(298, 12.5, 11.0, 5.5), (42, 15.0, 9.0, 4.5)], top=7.2, amp=0.15, p=3.6, ax=1.05, ay=0.92, warp=0.25, bars=[(350, 3.5), (190, 2.9), (90, 2.2), (150, 1.5), (240, 1.0)], nb=7, grand=9, petit=18, seed=81, noise=37),
     dict(file="carte8.bin", top=9.0, amp=0.6, p=2.2, ax=0.92, ay=0.92, warp=0.8, bars=[(70, 3.5), (290, 2.9), (10, 2.2), (180, 1.5), (125, 1.0)], nb=6, grand=18, petit=44, seed=91, noise=41),
+    # Le cirque ambulant : un ilot a l'est, relie par un banc de sable que la pleine mer recouvre.
+    dict(file="carte9.bin", shape="twin", bays=[(38, 15.5, 7.5, 6.5), (200, 14.5, 6.0, 4.0)], top=8.4, amp=0.4, p=2.5, ax=0.95, ay=0.9, warp=0.6,
+         bars=[(38, 3.5), (150, 2.9), (238, 1.5), (300, 1.0), (95, 0.6)],
+         wrecks=[(56, 25.8), (150, 24.7), (238, 24.7), (300, 24.7), (20, 25.8)],
+         extra=[(T_MAISON, 38, 21.6, 0, 1.0), (T_MAISON, 47, 19.8, 90, 0.95), (T_BUISSON, 30, 19.6, 40, 1.0), (T_BUISSON, 43, 23.6, 200, 1.0), (T_PIN, 29, 22.8, 0, 1.0), (T_BUISSON, 34, 21.0, 0, 1.0)],
+         nb=6, grand=9, petit=26, seed=101, noise=43),
+    # Le marche : un faubourg a l'ouest, isole par un chenal profond que seul le pont franchit.
+    dict(file="carte10.bin", shape="bridge", top=8.0, amp=0.3, p=3.2, ax=0.95, ay=0.92, warp=0.35, dry=True,
+         bars=[(180, 0.6), (65, 2.9), (300, 2.2), (0, 1.5), (115, 1.0)],
+         wrecks=[(163, 25.6), (65, 24.7), (300, 24.7), (0, 24.7), (198, 25.6)],
+         extra=[(T_MAISON, 174, 23.0, 0, 0.95), (T_MAISON, 188, 23.4, 90, 0.95), (T_BUISSON, 181, 21.6, 0, 1.0), (T_BUISSON, 168, 22.2, 120, 1.0), (T_PIN, 193, 21.9, 0, 1.0)],
+         nb=8, grand=8, petit=30, grid=1.5, seed=111, noise=47),
+    # Le moulin a maree : un croissant referme sur une lagune que seules les grandes marees vident.
+    dict(file="carte11.bin", shape="lagoon", top=7.0, amp=0.35, p=2.8, ax=1.0, ay=0.96, warp=0.45, dry=True,
+         bars=[(90, 3.5), (200, 2.9), (330, 2.2), (265, 1.5), (150, 1.0)],
+         nb=6, grand=10, petit=30, seed=121, noise=53),
 ]
+
+
+def polar(ang, r):
+    a = math.radians(ang)
+    return N / 2 + r * math.cos(a), N / 2 + r * math.sin(a)
+
+
+def blob(xs, ys, ang, r, ra, rb, wob):
+    # distance normalisee a une ellipse posee a (ang, r) : ra le long du rayon, rb en travers
+    cx, cy = polar(ang, r)
+    a = math.radians(ang)
+    dx, dy = xs - cx, ys - cy
+    return np.hypot((dx * math.cos(a) + dy * math.sin(a)) / ra, (-dx * math.sin(a) + dy * math.cos(a)) / rb) + wob
+
+
+def ridge(h, xs, ys, p0, p1, crest, width=1.5):
+    (x0, y0), (x1, y1) = p0, p1
+    vx, vy = x1 - x0, y1 - y0
+    t = np.clip(((xs - x0) * vx + (ys - y0) * vy) / max(vx * vx + vy * vy, 1e-6), 0, 1)
+    m = np.exp(-(np.hypot(xs - x0 - t * vx, ys - y0 - t * vy) / width) ** 2)
+    return np.where(m > 0.02, np.maximum(h, h + (crest - h) * np.minimum(1, m * 1.6)), h)
+
+
+def shape_twin(h, xs, ys, rc, th, nz, w2):
+    A = 38
+    d = blob(xs, ys, A, 21.3, 4.3, 7.2, 0.12 * w2)
+    isl = 6.6 - 1.65 * smooth(0.45, 1.0, d) - 4.5 * smooth(1.0, 1.45, d) + 0.35 * (nz - 0.5)
+    h = np.where(d < 1.47, np.maximum(h, isl), h)
+    h = ridge(h, xs, ys, polar(A, 10.5), polar(A, 19.0), 3.7, 1.9)
+    h = ridge(h, xs, ys, polar(56, 25.8), polar(50, 24.0), 3.5)
+    h = ridge(h, xs, ys, polar(20, 25.8), polar(26, 24.0), 2.2)
+    return h, []
+
+
+def shape_bridge(h, xs, ys, rc, th, nz, w2):
+    da = np.abs((th - 180 + 180) % 360 - 180)
+    inner = smooth(17.5, 18.4, rc)
+    arc = inner * (1 - smooth(20.4, 21.3, rc)) * (1 - smooth(36, 40, da))
+    side = np.exp(-(np.radians(da - 38) * rc / 1.5) ** 2) * inner
+    cut = np.clip(np.maximum(arc, side * 1.4), 0, 1)
+    h = h + (-1.9 + 0.3 * (nz - 0.5) - h) * cut
+    d = blob(xs, ys, 180, 23.5, 2.9, 7.6, 0.08 * w2)
+    isl = 5.75 - 0.85 * smooth(0.6, 0.97, d) - 4.4 * smooth(0.97, 1.35, d) - 2.4 * smooth(1.35, 1.6, d) + 0.2 * (nz - 0.5)
+    h = np.where(d < 1.7, np.maximum(h, isl), h)
+    h = ridge(h, xs, ys, polar(163, 25.6), polar(172, 25.2), 3.5)
+    h = ridge(h, xs, ys, polar(198, 25.6), polar(189, 25.2), 2.9)
+    x = xs - N / 2
+    lat = np.abs(ys - N / 2)
+    on = (x <= -16.0) & (x >= -21.0)
+    deck = 5.3 - 7.3 * smooth(1.0, 2.0, lat)
+    h = np.where(on & (lat < 2.0), np.maximum(h, deck), h)
+    marks = [(T_PONT, N / 2 - r, N / 2, 0, 1.45) for r in (17.0, 18.0, 19.0, 20.0, 21.0)]
+    return h, marks
+
+
+def shape_lagoon(h, xs, ys, rc, th, nz, w2):
+    d = blob(xs, ys, 90, 14.5, 9.4, 12.0, 0.14 * w2)
+    lag = 1 - smooth(0.5, 1.04, d)
+    h = h + (1.5 + 0.5 * (nz - 0.5) - h) * lag * lag * (3 - 2 * lag)
+    h = ridge(h, xs, ys, polar(50, 18.6), polar(130, 18.6), 3.45, 1.0)
+    h = ridge(h, xs, ys, polar(90, 12.0), polar(90, 20.5), 3.5, 1.3)
+    return h, []
 
 
 def make_terrain(si=0):
@@ -1298,6 +1376,8 @@ def make_terrain(si=0):
     except Exception as e:
         via = "script (ANT en echec : %s)" % e
         nz = np.array([[0.5 + 0.5 * noise.noise(Vector((x * 0.09, y * 0.09, 3.1 + si))) for x in range(V)] for y in range(V)])
+        if si >= 9:
+            nz = np.clip(nz + np.array([[0.22 * noise.noise(Vector((x * 0.21, y * 0.21, 5.7 + si))) + 0.1 * noise.noise(Vector((x * 0.47, y * 0.47, 9.3 + si))) for x in range(V)] for y in range(V)]), 0, 1)
 
     P, AX, AY = sc["p"], sc["ax"], sc["ay"]
     ys, xs = np.mgrid[0:V, 0:V].astype(float)
@@ -1339,6 +1419,9 @@ def make_terrain(si=0):
         m = np.exp(-(arc / 1.7) ** 2) * smooth(13.5, 15.5, rr0) * (1 - smooth(25.5, 27.0, rr0))
         bar = crest + 0.25 * (nz - 0.5)
         h = np.where(m > 0.02, np.maximum(h, h + (bar - h) * np.minimum(1, m * 1.6)), h)
+    marks = []
+    if sc.get("shape"):
+        h, marks = globals()["shape_" + sc["shape"]](h, xs, ys, rc, th, nz, w2)
     h = np.where(rc < 4.5, TOP, h)
 
     def pos(a, r):
@@ -1357,13 +1440,23 @@ def make_terrain(si=0):
     def hat(x, y):
         return float(h[int(round(y)), int(round(x))])
 
-    for ang, crest in bars:
-        x, y = pos(math.radians(ang), 24.7)
+    objs += marks
+    for t, x, y, ang, s2 in marks:
+        taken.append((x, y, 2.2))
+    for t, ang, r, rot, s2 in sc.get("extra", []):
+        x, y = polar(ang, r)
+        if t == T_MAISON:
+            xi, yi = int(round(x)), int(round(y))
+            h[yi - 1:yi + 3, xi - 1:xi + 3] = float(h[yi - 1:yi + 3, xi - 1:xi + 3].mean())
+        objs.append((t, x, y, rot, s2))
+        taken.append((x, y, 2.0 if t == T_MAISON else 0.9))
+    for ang, wr in sc.get("wrecks") or [(b[0], 24.7) for b in bars]:
+        x, y = polar(ang, wr) if sc.get("wrecks") else pos(math.radians(ang), wr)
         xi, yi = int(round(x)), int(round(y))
         h[yi - 1:yi + 2, xi - 1:xi + 2] = np.maximum(h[yi - 1:yi + 2, xi - 1:xi + 2], 3.3)
         objs.append((T_EPAVE, x, y, (ang + 90) % 360, 1.0))
         taken.append((x, y, 2.5))
-    bar_angles = [b[0] for b in bars]
+    bar_angles = [b[0] for b in bars] + [w[0] for w in sc.get("wrecks", [])]
 
     def near_bar(x, y):
         t = math.degrees(math.atan2(y - N / 2, x - N / 2)) % 360
@@ -1374,7 +1467,7 @@ def make_terrain(si=0):
         tries += 1
         a, r = rnd.uniform(0, 2 * math.pi), rnd.uniform(6.8, 12.6)
         x, y = pos(a, r)
-        if free(x, y, 1.3) and not near_bar(x, y) and (not sc.get("bays") or hat(x, y) > 5.5):
+        if free(x, y, 1.3) and not near_bar(x, y) and (not (sc.get("bays") or sc.get("dry")) or hat(x, y) > 5.5):
             xi, yi = int(round(x)), int(round(y))
             h[yi - 1:yi + 3, xi - 1:xi + 3] = float(h[yi - 1:yi + 3, xi - 1:xi + 3].mean())
             ang = (math.degrees(a) + rnd.choice((0, 90))) % 360 if si == 0 else rnd.choice((0, 90, 180, 270))
@@ -2122,6 +2215,283 @@ def make_heather():
     export_static("d8_petit", o, "script Blender")
 
 
+# ---------------------------------------------------------------- decors 9 a 11 : cirque, marche, moulin
+
+def striped(name, r0, r1, z0, z1, n, cols, phase=0.0, sq=1.0, double=True):
+    # couronne de n pans aux couleurs alternees, du rayon r0 (en z0) au rayon r1 (en z1)
+    vs, fs, idx = [], [], []
+    for i in range(n):
+        a = phase + 2 * math.pi * i / n
+        vs.append((r0 * math.cos(a), r0 * math.sin(a) * sq, z0))
+        vs.append((r1 * math.cos(a), r1 * math.sin(a) * sq, z1))
+    for i in range(n):
+        j = (i + 1) % n
+        fs.append((2 * i, 2 * j, 2 * j + 1, 2 * i + 1))
+        idx.append(i % len(cols))
+    return mesh_obj(name, vs, fs, cols, idx, double=double)
+
+
+def pennant(x, y, z, col, ln=0.9, rot=0.0):
+    c, s_ = math.cos(rot), math.sin(rot)
+    vs = [(x, y, z), (x, y, z - 0.42), (x + ln * c, y + ln * s_, z - 0.21)]
+    return mesh_obj("fanion", vs, [(0, 1, 2)], [col], [0], double=True)
+
+
+def make_bigtop():
+    red, cream, gold, wood = "b8342c", "efe6cf", "d9a73a", "5a4630"
+    o = [cyl("piste", 5.2, 5.2, 0.24, (0, 0, 0.12), "c9b98a", verts=20)]
+    o.append(cyl("banquette", 4.75, 4.75, 0.3, (0, 0, 0.36), red, verts=20))
+    t = [striped("mur", 4.6, 4.6, 0.3, 2.3, 20, [red, cream])]
+    t.append(striped("lambrequin", 4.95, 4.6, 1.95, 2.35, 20, [cream, red]))
+    t.append(striped("toit", 4.95, 1.5, 2.3, 5.0, 20, [red, cream]))
+    t.append(striped("toit_haut", 1.5, 0.12, 5.0, 6.5, 20, [cream, red]))
+    t.append(striped("frise", 1.62, 1.5, 4.82, 5.02, 20, [gold]))
+    for sx in (-1, 1):
+        o.append(cyl("mat", 0.09, 0.07, 8.2, (sx * 1.05, 0, 4.1), wood, verts=6))
+        o.append(cyl("pomme", 0.14, 0.14, 0.14, (sx * 1.05, 0, 8.25), gold, verts=6))
+        t.append(pennant(sx * 1.05, 0, 8.15, "2f6fb4" if sx < 0 else gold, 1.0, 0.3))
+    o.append(box("porche", (1.7, 1.5, 2.1), (0, -4.95, 1.2), "7a2420"))
+    o.append(box("entree", (1.2, 0.12, 1.7), (0, -5.72, 1.0), "241a16"))
+    t.append(striped("auvent", 1.55, 0.1, 2.25, 3.0, 8, [cream, red], sq=0.85))
+    t[-1].location = (0, -5.0, 0)
+    o.append(box("fronton", (2.1, 0.14, 0.5), (0, -5.74, 2.35), gold))
+    o.append(box("guichet", (0.9, 0.9, 1.5), (2.3, -5.3, 0.95), "2f6fb4"))
+    o.append(cyl("guichet_toit", 0.8, 0.05, 0.6, (2.3, -5.3, 2.0), gold, verts=4, rot=(0, 0, math.pi / 4)))
+    for k in range(10):
+        a = math.pi * 2 * (k + 0.5) / 10
+        if abs(math.sin(a) + 1) < 0.25:
+            continue
+        x, y = 5.05 * math.cos(a), 5.05 * math.sin(a)
+        o.append(cyl("piquet", 0.05, 0.05, 1.0, (x * 1.12, y * 1.12, 0.5), wood, verts=4))
+        o.append(box("hauban", (0.03, 0.03, 2.1), (x * 1.04, y * 1.04, 1.45), "d8cfae", rot=(0.55 * math.sin(a), -0.55 * math.cos(a), 0)))
+    for o2 in t:
+        o2["layer"] = 1
+    export_static("d9_centre", o + t, "script Blender")
+
+
+def make_wagon():
+    red, gold, teal, wood = "a83a30", "d9a73a", "2f7f78", "4a3526"
+    o = [box("chassis", (3.5, 1.5, 0.16), (0, 0, 0.78), wood), box("caisse", (3.3, 1.7, 1.55), (0, 0, 1.62), red)]
+    roof = cyl("toit", 0.98, 0.98, 3.6, (0, 0, 2.38), teal, verts=12, rot=(0, math.pi / 2, 0))
+    roof.scale = (1, 1, 0.45)
+    apply_tf(roof)
+    roof.location = (0, 0, 2.38 * 0.55)
+    o.append(roof)
+    for sx in (-1.15, 1.15):
+        for sy in (-1, 1):
+            w = cyl("roue", 0.55, 0.55, 0.14, (sx, sy * 0.9, 0.55), wood, verts=10, rot=(math.pi / 2, 0, 0))
+            w["double"] = 1
+            o.append(w)
+            o.append(cyl("moyeu", 0.14, 0.14, 0.2, (sx, sy * 0.93, 0.55), gold, verts=6, rot=(math.pi / 2, 0, 0)))
+    d = []
+    for sy in (-1, 1):
+        d.append(box("bandeau", (3.34, 0.06, 0.16), (0, sy * 0.86, 2.3), gold))
+        d.append(box("plinthe", (3.34, 0.06, 0.14), (0, sy * 0.86, 0.93), gold))
+        for x in (-0.9, 0.5):
+            d.append(box("fenetre", (0.6, 0.06, 0.6), (x, sy * 0.87, 1.75), "f0d98a"))
+            d.append(box("volet", (0.16, 0.07, 0.66), (x - 0.4, sy * 0.87, 1.75), teal))
+            d.append(box("volet2", (0.16, 0.07, 0.66), (x + 0.4, sy * 0.87, 1.75), teal))
+    d.append(box("porte", (0.06, 0.7, 1.25), (-1.67, 0, 1.55), teal))
+    d.append(box("marche1", (0.4, 0.8, 0.12), (-1.95, 0, 0.62), wood))
+    d.append(box("marche2", (0.4, 0.8, 0.12), (-2.3, 0, 0.32), wood))
+    d.append(box("timon", (1.5, 0.1, 0.1), (2.4, 0, 0.6), wood, rot=(0, 0.25, 0)))
+    d.append(cyl("cheminee", 0.1, 0.1, 0.7, (0.9, 0.35, 2.95), "3a3a3c", verts=6))
+    export_static("d9_bati", o + layer3(d), "script Blender")
+
+
+def make_sidetent():
+    blue, cream, gold = "2f6fb4", "efe6cf", "d9a73a"
+    t = [striped("mur", 1.25, 1.25, 0.0, 1.25, 12, [blue, cream]), striped("frange", 1.42, 1.25, 1.05, 1.3, 12, [cream, blue]),
+         striped("toit", 1.42, 0.06, 1.28, 3.1, 12, [blue, cream])]
+    o = [cyl("mat", 0.05, 0.04, 4.3, (0, 0, 2.15), "5a4630", verts=5), box("entree", (0.7, 0.1, 1.0), (0, -1.24, 0.5), "1e2a3a")]
+    t.append(pennant(0, 0, 4.3, gold, 0.75, 0.4))
+    export_static("d9_grand", o + t, "script Blender")
+
+
+def make_circus_props():
+    red, gold = "b8342c", "d9a73a"
+    o = [cyl("tabouret", 0.5, 0.36, 0.5, (-0.3, 0.1, 0.25), red, verts=10), cyl("tabouret_haut", 0.38, 0.38, 0.06, (-0.3, 0.1, 0.53), gold, verts=10)]
+    o.append(cyl("tambour", 0.32, 0.32, 0.4, (0.55, -0.35, 0.2), "efe6cf", verts=10))
+    o.append(cyl("tambour_c1", 0.34, 0.34, 0.07, (0.55, -0.35, 0.04), red, verts=10))
+    o.append(cyl("tambour_c2", 0.34, 0.34, 0.07, (0.55, -0.35, 0.37), red, verts=10))
+    for x, y, r, c in ((0.5, 0.55, 0.24, "2f6fb4"), (0.05, -0.7, 0.17, gold), (-0.75, -0.55, 0.2, "3f9a5a")):
+        o.append(ico("balle", r, (x, y, r), c, sub=1))
+    o.append(box("caisse", (0.5, 0.5, 0.42), (-0.55, 0.85, 0.21), "9a7a4e", rot=(0, 0, 0.4)))
+    o.append(box("etoile", (0.3, 0.02, 0.3), (-0.55, 0.6, 0.23), gold, rot=(0, 0.78, 0.4)))
+    export_static("d9_petit", o, "script Blender")
+
+
+def make_markethall():
+    st, wood, wall = "a39c8c", "5a4028", "d8cdb2"
+    tiles = ["a5533c", "b05e44", "96482f", "a95a40"]
+    o = [box("dallage", (10.6, 6.6, 0.3), (0.6, 0, 0.15), "b3ab98")]
+    for x in (-3.4, -1.4, 0.6, 2.6, 4.6):
+        for y in (-2.5, 2.5):
+            o.append(box("pilier", (0.34, 0.34, 2.7), (x, y, 1.65), wood))
+            o.append(box("base", (0.55, 0.55, 0.3), (x, y, 0.45), st))
+            o.append(box("aisselier", (0.12, 0.12, 1.1), (x + 0.42, y, 2.62), wood, rot=(0, 0.8, 0)))
+            o.append(box("aisselier2", (0.12, 0.12, 1.1), (x - 0.42, y, 2.62), wood, rot=(0, -0.8, 0)))
+    for y in (-2.5, 2.5):
+        o.append(box("sabliere", (8.5, 0.26, 0.26), (0.6, y, 3.05), wood))
+    roof = shift(tiled_roof(8.6, 5.4, 2.7, 3.15, tiles, over=0.55, nx=2, ny=9, seed=7), 0.6)
+    roof["double"] = 1
+    roof["layer"] = 1
+    for x in (-3.7, 4.9):
+        g = shift(gable_wall(0.1, 5.4, 2.7, 3.15, "6a4a2e"), x)
+        g["double"] = 1
+        o.append(g)
+    for x, c in ((-1.4, "c8452f"), (0.6, "e8b23a"), (2.6, "5f9a48")):
+        o.append(box("etal", (1.3, 2.6, 0.8), (x + 0.0, 0, 0.7), "8a6a44"))
+        o.append(box("denrees", (1.1, 2.3, 0.22), (x, 0, 1.2), c))
+    # beffroi
+    bx = -5.4
+    o.append(box("tour", (2.5, 2.5, 7.2), (bx, 0, 3.6), wall))
+    o.append(box("tour_socle", (2.8, 2.8, 0.9), (bx, 0, 0.45), st))
+    o.append(box("corniche", (2.9, 2.9, 0.25), (bx, 0, 7.3), st))
+    o.append(box("lanterne", (2.0, 2.0, 1.5), (bx, 0, 8.15), wall))
+    o.append(cyl("fleche", 1.75, 0.05, 3.0, (bx, 0, 10.4), "4f5a66", verts=4, rot=(0, 0, math.pi / 4)))
+    o.append(cyl("epi", 0.05, 0.03, 0.9, (bx, 0, 12.2), "d9a73a", verts=4))
+    d = []
+    for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        d.append(cyl("cadran", 0.62, 0.62, 0.08, (bx + sx * 1.27, sy * 1.27, 5.9), "f2ead2", verts=12, rot=(math.pi / 2 * abs(sy), math.pi / 2 * abs(sx), 0)))
+        d.append(box("aiguille", (0.07 if sx else 0.5, 0.07 if sy else 0.5, 0.07), (bx + sx * 1.33, sy * 1.33, 5.98), "2a2622"))
+        d.append(box("abat_son", (0.1 if sx else 0.9, 0.1 if sy else 0.9, 1.0), (bx + sx * 1.01, sy * 1.01, 8.15), "2e2a26"))
+        d.append(box("meurtriere", (0.1 if sx else 0.3, 0.1 if sy else 0.3, 0.8), (bx + sx * 1.26, sy * 1.26, 3.2), "2a2e33"))
+    d.append(box("porte", (0.8, 0.1, 1.6), (bx, -1.27, 1.55), "3a2a1a"))
+    export_static("d10_centre", o + [roof] + layer3(d), "script Blender")
+
+
+def make_shop():
+    def extra(w, d, wh):
+        e = [box("etal", (1.9, 0.7, 0.7), (-0.5, -d / 2 - 0.55, 0.55), "8a6a44")]
+        e.append(box("fruits", (1.7, 0.55, 0.16), (-0.5, -d / 2 - 0.55, 0.96), "d9822e"))
+        for i in range(5):
+            e.append(box("store%d" % i, (0.44, 1.05, 0.06), (-1.38 + i * 0.44, -d / 2 - 0.5, 2.05), "b8342c" if i % 2 == 0 else "efe6cf", rot=(0.35, 0, 0)))
+        e.append(box("enseigne", (0.08, 0.6, 0.45), (w / 2 + 0.35, -d / 2 + 0.3, 2.3), "d9a73a"))
+        e.append(box("potence", (0.08, 0.08, 0.1), (w / 2 + 0.2, -d / 2 + 0.3, 2.58), "2e2a26"))
+        return e
+    make_house("d10_bati", 3.8, 3.0, 2.7, "e6dcc0", ["a5533c", "b05e44", "96482f"], 9, extra=extra)
+
+
+def make_stall():
+    wood = "5a4028"
+    o = [box("comptoir", (2.2, 1.0, 0.85), (0, 0, 0.42), "8a6a44"), box("plateau", (2.4, 1.2, 0.08), (0, 0, 0.88), "a8895a")]
+    for sx in (-1.1, 1.1):
+        for sy in (-0.55, 0.55):
+            o.append(box("montant", (0.1, 0.1, 2.5), (sx, sy, 1.25), wood))
+    vs, fs, idx = [], [], []
+    n = 6
+    for i in range(n + 1):
+        x = -1.35 + 2.7 * i / n
+        vs += [(x, -0.95, 2.25), (x, 0.0, 2.85), (x, 0.95, 2.25)]
+    for i in range(n):
+        b = i * 3
+        fs += [(b, b + 3, b + 4, b + 1), (b + 1, b + 4, b + 5, b + 2)]
+        idx += [i % 2, i % 2]
+    o.append(mesh_obj("bache", vs, fs, ["2f7f78", "efe6cf"], idx, double=True))
+    for x, y, r, c in ((-0.7, -0.15, 0.2, "c8452f"), (-0.3, 0.2, 0.2, "c8452f"), (0.2, -0.1, 0.22, "e8b23a"), (0.7, 0.15, 0.24, "5f9a48"), (0.55, -0.3, 0.17, "d9822e")):
+        o.append(ico("denree", r, (x, y, 0.92 + r * 0.7), c, sub=1))
+    o.append(box("ardoise", (0.5, 0.05, 0.36), (0, -0.62, 1.55), "2a2e33"))
+    o.append(box("corde", (0.03, 0.03, 0.8), (0, -0.6, 2.1), "d8cfae"))
+    export_static("d10_grand", o, "script Blender")
+
+
+def make_baskets():
+    o = []
+    for x, y, c in ((-0.4, 0.15, "c8452f"), (0.35, -0.3, "5f9a48"), (0.3, 0.55, "e8b23a")):
+        o.append(cyl("panier", 0.3, 0.36, 0.34, (x, y, 0.17), "a8895a", verts=8))
+        o.append(cyl("bord", 0.38, 0.38, 0.06, (x, y, 0.34), "8a6f44", verts=8))
+        o.append(ico("tas", 0.3, (x, y, 0.36), c, sub=1, scale=(1, 1, 0.5)))
+    o.append(ico("sac", 0.32, (-0.45, -0.6, 0.26), "d6c9a0", sub=1, scale=(1, 0.8, 0.85), jitter=0.03, seed=3))
+    o.append(box("cageot", (0.6, 0.45, 0.25), (-0.1, 0.95, 0.125), "9a7a4e", rot=(0, 0, 0.3)))
+    export_static("d10_petit", o, "script Blender")
+
+
+def make_tidemill():
+    st, st2, wood = "a9a294", "8d877a", "4a3526"
+    tiles = ["6b5a4a", "76644f", "5f5042", "7d6a55"]
+    o = [box("quai", (9.4, 6.4, 0.7), (0, 0.3, 0.35), st2), box("corps", (7.0, 4.0, 3.6), (0.4, 0.8, 2.5), st)]
+    o.append(shift(gable_wall(7.0, 4.0, 2.5, 4.3, st), 0.4, 0.8))
+    roof = shift(tiled_roof(7.0, 4.0, 2.5, 4.3, tiles, over=0.4, nx=2, ny=9, seed=11), 0.4, 0.8)
+    roof["double"] = 1
+    roof["layer"] = 1
+    o.append(box("appentis", (2.6, 2.4, 2.2), (-3.0, -1.6, 1.8), "b9b2a2"))
+    ap = mesh_obj("appentis_toit", [(-4.4, -2.9, 2.9), (-1.6, -2.9, 2.9), (-1.6, -0.3, 3.7), (-4.4, -0.3, 3.7)], [(0, 1, 2, 3)], [tiles[0]], [0], double=True)
+    ap["layer"] = 1
+    # bief et roue a aubes sur la facade avant
+    o.append(box("bief", (4.6, 1.3, 0.5), (1.6, -2.2, 0.55), "3f6f86"))
+    o.append(box("bajoyer", (4.8, 0.3, 1.1), (1.6, -2.95, 0.85), st2))
+    wheel = []
+    cx, cy, cz, R = 1.6, -2.05, 2.25, 2.0
+    for sy in (-0.42, 0.42):
+        ring = striped("jante", R, R - 0.28, 0, 0, 14, [wood], double=True)
+        ring.rotation_euler = (math.pi / 2, 0, 0)
+        ring.location = (cx, cy + sy, cz)
+        apply_tf(ring)
+        wheel.append(ring)
+    for k in range(14):
+        a = 2 * math.pi * k / 14
+        wheel.append(box("aube", (0.55, 0.9, 0.07), (cx + (R - 0.2) * math.cos(a), cy, cz + (R - 0.2) * math.sin(a)), "6a4f36", rot=(0, -a, 0)))
+    for k in range(7):
+        a = math.pi * k / 7
+        wheel.append(box("rayon", (2 * R - 0.4, 0.09, 0.09), (cx, cy - 0.42, cz), wood, rot=(0, -a, 0)))
+        wheel.append(box("rayon2", (2 * R - 0.4, 0.09, 0.09), (cx, cy + 0.42, cz), wood, rot=(0, -a, 0)))
+    wheel.append(cyl("arbre", 0.18, 0.18, 1.6, (cx, cy + 0.3, cz), "3a2a1a", verts=8, rot=(math.pi / 2, 0, 0)))
+    for w in wheel:
+        w["double"] = 1
+    d = []
+    for x in (-1.6, 3.0):
+        d.append(box("arche", (1.0, 0.1, 0.9), (x, -1.22, 1.15), "23282c"))
+    for x in (-1.7, 0.4, 2.5):
+        d.append(box("fenetre", (0.55, 0.1, 0.7), (x, 2.83, 2.9), "e3c66a"))
+    d.append(box("fenetre_h", (0.6, 0.1, 0.6), (3.2, -1.23, 3.5), "e3c66a"))
+    d.append(box("porte", (0.1, 0.9, 1.7), (3.93, 0.8, 1.55), "3a2a1a"))
+    d.append(box("lucarne", (0.1, 0.7, 0.8), (3.93, 0.8, 4.9), "3a2a1a"))
+    d.append(box("potence", (1.0, 0.14, 0.14), (4.4, 0.8, 5.5), wood))
+    d.append(box("corde", (0.04, 0.04, 1.6), (4.8, 0.8, 4.7), "d8cfae"))
+    d.append(ico("sac_pendu", 0.26, (4.8, 0.8, 3.8), "d6c9a0", sub=1, scale=(1, 1, 1.2)))
+    o.append(box("cheminee", (0.6, 0.6, 1.6), (-1.8, 0.8, 6.4), "77756d"))
+    for x, y in ((3.6, -1.6), (4.1, -1.1), (3.5, -0.9)):
+        o.append(ico("sac", 0.32, (x, y, 0.95), "d6c9a0", sub=1, scale=(1, 0.8, 0.8), jitter=0.03, seed=int(x * 10)))
+    export_static("d11_centre", o + [roof, ap] + wheel + layer3(d), "script Blender")
+
+
+def make_miller_house():
+    def extra(w, d, wh):
+        e = [ico("sac", 0.3, (w / 2 + 0.4, -0.5, 0.25), "d6c9a0", sub=1, scale=(1, 0.8, 0.8)), ico("sac2", 0.3, (w / 2 + 0.45, 0.2, 0.25), "cdbf96", sub=1, scale=(0.8, 1, 0.8))]
+        e.append(cyl("meule", 0.5, 0.5, 0.16, (-w / 2 - 0.25, 0.4, 0.5), "9a968c", verts=10, rot=(0, math.pi / 2 - 0.25, 0)))
+        return e
+    make_house("d11_bati", 3.6, 2.9, 2.4, "cfc8b6", ["b79b57", "a88c4c", "c2a763"], 13, timber=False, extra=extra)
+
+
+def make_poplar():
+    rnd = random.Random(8)
+    o = [cyl("tronc", 0.2, 0.13, 1.4, (0, 0, 0.7), "5a4a36", verts=6)]
+    prof = [0.5, 0.74, 0.82, 0.8, 0.74, 0.64, 0.52, 0.4, 0.28, 0.16]
+    cols = ["5f8f3e", "6c9a46", "557f36", "79a44e"]
+    z = 0.9
+    for i, r in enumerate(prof):
+        dpt = 1.2 - i * 0.03
+        c = cyl("etage%d" % i, r, r * 0.35, dpt, (rnd.uniform(-0.06, 0.06), rnd.uniform(-0.06, 0.06), z + dpt / 2), cols[i % 4], verts=7, rot=(0, 0, rnd.uniform(0, 1)))
+        for v in c.data.vertices:
+            v.co.x += rnd.uniform(-0.06, 0.06)
+            v.co.y += rnd.uniform(-0.06, 0.06)
+        o.append(c)
+        z += dpt * 0.6
+    export_static("d11_grand", o, "script Blender")
+
+
+def make_sacks():
+    o = []
+    for x, y, z, c, sc in ((-0.3, 0.0, 0.24, "d6c9a0", (1, 0.8, 0.8)), (0.3, 0.25, 0.24, "cdbf96", (0.8, 1, 0.8)), (0.0, 0.1, 0.62, "ddd2ac", (0.9, 0.8, 0.7))):
+        o.append(ico("sac", 0.34, (x, y, z), c, sub=1, scale=sc, jitter=0.03, seed=int(x * 10 + 5)))
+    o.append(cyl("meule", 0.5, 0.5, 0.16, (0.55, -0.6, 0.42), "9a968c", verts=10, rot=(0.0, 1.2, 0.5)))
+    o.append(cyl("oeil", 0.1, 0.1, 0.18, (0.55, -0.6, 0.42), "3a3a3c", verts=6, rot=(0.0, 1.2, 0.5)))
+    o.append(box("brouette", (0.8, 0.5, 0.3), (-0.6, -0.75, 0.38), "8a6a44", rot=(0, -0.15, 0.3)))
+    o.append(cyl("roue", 0.2, 0.2, 0.08, (-1.0, -0.88, 0.2), "4a3526", verts=8, rot=(math.pi / 2, 0, 0.3)))
+    export_static("d11_petit", o, "script Blender")
+
+
 guarded("carte", make_terrain)
 for _i in range(1, len(SCENES)):
     guarded("carte%d" % _i, lambda _i=_i: make_terrain(_i))
@@ -2133,6 +2503,10 @@ for _n, _f in (("d2_centre", make_harbour), ("d2_bati", make_warehouse), ("d2_gr
                ("d6_centre", make_greatlight), ("d6_bati", make_keeper_house), ("d6_grand", make_seastack), ("d6_petit", make_gorse),
                ("d7_centre", make_shipyard), ("d7_bati", make_sawshed), ("d7_grand", make_logs), ("d7_petit", make_yardstuff),
                ("d8_centre", make_dolmen), ("d8_bati", make_stonehut), ("d8_grand", make_menhir), ("d8_petit", make_heather)):
+    guarded(_n, _f)
+for _n, _f in (("d9_centre", make_bigtop), ("d9_bati", make_wagon), ("d9_grand", make_sidetent), ("d9_petit", make_circus_props),
+               ("d10_centre", make_markethall), ("d10_bati", make_shop), ("d10_grand", make_stall), ("d10_petit", make_baskets),
+               ("d11_centre", make_tidemill), ("d11_bati", make_miller_house), ("d11_grand", make_poplar), ("d11_petit", make_sacks)):
     guarded(_n, _f)
 for kind, tgt in (("noye", 430), ("coureur", 390), ("bouffi", 480), ("scaphandrier", 420)):
     guarded("z_" + kind, lambda kind=kind, tgt=tgt: make_zombie(kind, tgt))

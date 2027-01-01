@@ -11,6 +11,7 @@ pub fn tower_at(g: Game, cx: u64, cy: u64) -> i64 {
 
 pub fn can_build(g: Game, kind: u64, c: u64) -> bool {
     if g.blocked[c] != B_LIBRE { return false }
+    if g.bridge[c] == 1u8 && !t_low(kind) { return false }
     if g.tide - g.hc[c] > 0.02 { return false }
     if !t_low(kind) && g.hc[c] < HIGH + 0.1 { return false }
     true
@@ -22,6 +23,7 @@ pub fn why_not(g: Game, kind: u64, c: u64) -> str {
     if b == B_OBSTACLE { return "Case occupée par un bâtiment, un arbre ou un rocher" }
     if b == B_BORD { return "Trop près d'un bâtiment ou d'une épave" }
     if g.tide - g.hc[c] > 0.02 { return "Case sous l'eau" }
+    if g.bridge[c] == 1u8 && !t_low(kind) { return "Pas de tour sur le pont : seuls la cloche, la herse et le filet y tiennent" }
     "Trop bas : la pleine mer couvre cette case. Cloche, herse et filet tiennent sur l'estran"
 }
 

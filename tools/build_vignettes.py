@@ -3,7 +3,7 @@
 import re
 from PIL import Image, ImageDraw
 
-T, TREES, W, VW, VH, N, PER, RAD = 320, 3, 5120, 744, 480, 9, 6, 26
+T, TREES, W, VW, VH, N, PER, RAD = 320, 3, 5120, 744, 480, 12, 6, 26
 ROWS = (N + PER - 1) // PER
 H = T * TREES + VH * ROWS
 src = Image.open("assets/arbres.png").convert("RGBA").crop((0, 0, W, T * TREES))

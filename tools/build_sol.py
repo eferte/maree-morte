@@ -10,7 +10,7 @@ from scipy import ndimage as ndi
 S = 4096
 N = 56.0
 PX = S / N
-FILES = ["carte.bin"] + ["carte%d.bin" % i for i in range(1, 9)]
+FILES = ["carte.bin"] + ["carte%d.bin" % i for i in range(1, 12)]
 PAL = [
     [0xd9cb9e, 0x9aa55a, 0x6f9d48, 0x4c7c38, 0xb1aa98],
     [0xcfc5a6, 0x8f9468, 0x5f8450, 0x41663c, 0x9d9a90],
@@ -21,6 +21,9 @@ PAL = [
     [0xcbc4ae, 0x8f9070, 0x6c8a54, 0x4f6f42, 0x9a9a94],
     [0xd8c898, 0xb0a070, 0x86984e, 0x66803e, 0xb8a888],
     [0xd0c4a0, 0x9a9068, 0x7a8a50, 0x5c6e40, 0xa8a496],
+    [0xdccb9a, 0xa7a562, 0x78a04a, 0x56803a, 0xc9b78a],
+    [0xd6c8a2, 0xa39a70, 0x72924c, 0x54743c, 0xb9b2a2],
+    [0xd8cda6, 0x98a460, 0x6aa04c, 0x4a7e3a, 0xaaa79a],
 ]
 
 
@@ -172,8 +175,11 @@ def build(folder, si):
     fcol = np.where((fid * 37.0 % 1.0 > 0.5)[..., None], lin(0xf2efe0), lin(0xe8cc54))
     c = mix(c, dryg * (0.9 + 0.2 * g2[..., None]), kg1)
     c = mix(c, grass, kg2)
-    if si in (0, 4, 5, 8):
+    if si in (0, 4, 5, 8, 11):
         c = mix(c, fcol, fl * dens * kg2 * 0.9)
+    if si == 9:
+        ccol = np.stack([lin(v) for v in (0xe04a3a, 0xf2c230, 0x3f8fd0, 0xf4f0e2)])[(fid * 53.0 % 1.0 * 4).astype(int) % 4]
+        c = mix(c, ccol, fl * dens * kg2 * 0.85)
 
     flat = smooth((H - 5.0) / 0.3) * (1.0 - smooth((slope - 0.5) / 0.4))
     if si == 1:
@@ -246,6 +252,42 @@ def build(folder, si):
         earth = lin(0xa89a78)[None, None, :] * (0.84 + 0.1 * g2 + 0.16 * n2)[..., None]
         c = mix(c, earth, ring * 0.85)
 
+    if si == 9:
+        # piste de sciure autour du chapiteau, allees de sciure vers les roulottes
+        R = np.hypot(X - 28.0, Y - 28.0) + (nf - 0.5) * 0.9
+        saw = lin(0xe2c98c)[None, None, :] * (0.86 + 0.1 * g1 + 0.12 * n2 + 0.05 * g2)[..., None]
+        ring = (1.0 - smooth((R - 7.6) / 0.7)) * flat
+        hoof = band(R, 1.3, 0.5, 0.2) * smooth((7.4 - R) / 0.6)
+        saw = saw * (1.0 - 0.1 * hoof)[..., None]
+        lane = np.maximum(band(X + Y * 0.35 + 2.0, 13.0, 0.55, 0.2), band(Y - X * 0.3 + 3.0, 11.0, 0.5, 0.2)) * flat
+        c = mix(c, saw * 0.93, lane * 0.8)
+        c = mix(c, saw, ring * 0.92)
+        edge = band(R - 7.75, 40.0, 0.16, 0.05) * flat
+        c = mix(c, lin(0xb8342c), edge * 0.85)
+    elif si == 10:
+        # place du marche pavee, ruelles, pave du faubourg
+        R = np.maximum(np.abs(X - 28.0), np.abs(Y - 28.0)) + (nf - 0.5) * 0.8
+        fb = np.hypot((X - 4.6) / 3.2, (Y - 28.0) / 8.0)
+        k = np.maximum(1.0 - smooth((R - 8.6) / 0.6), 1.0 - smooth((fb - 0.8) / 0.12)) * flat
+        lane = np.maximum(band(Y + 0.0, 56.0, 0.75, 0.12) * (X < 28.0), band(X - 3.0, 9.5, 0.5, 0.12)) * flat
+        k = np.maximum(k, lane)
+        del grass, blades, fcol
+        s1, s2, sid = cells(X, Y, 0.46, 57, 0.55)
+        joint = smooth((s2 - s1) / 0.05)
+        st = lin(0xb8ac94)[None, None, :] * ((0.8 + 0.34 * sid) * (0.94 + 0.05 * g2 + 0.08 * n2))[..., None]
+        st = mix(st, st * np.array([1.08, 0.98, 0.86], np.float32), smooth((nf - 0.55) / 0.15) * 0.5)
+        del s1, s2, sid, fb, R, lane
+        st = mix(np.broadcast_to(lin(0x5a564c), (S, S, 3)), st, joint)
+        c = mix(c, st, k * 0.93)
+        del st, joint, k
+    elif si == 11:
+        # pres du moulin : chemin de halage le long de la lagune
+        lane = np.maximum(band(Y + 2.0, 9.0, 0.45, 0.18), band(X + 4.0, 12.0, 0.4, 0.18)) * flat
+        dirt = lin(0xc9b98c)[None, None, :] * (0.86 + 0.1 * g2 + 0.14 * n2 + 0.05 * g1)[..., None]
+        c = mix(c, dirt, lane * 0.85)
+        vase = smooth((2.3 - H) / 0.5) * smooth((H - 0.9) / 0.4) * (np.hypot(X - 28.0, Y - 40.0) < 10.5)
+        c = mix(c, lin(0x4f5a44) * (0.85 + 0.3 * n2)[..., None], vase * 0.45)
+
     rk = smooth((slope - 1.0) / 0.5) * np.where(H > 3.9, 1.0, 0.45) * (1.0 - 0.75 * smooth((H - 5.2) / 0.4) * (1.0 - smooth((slope - 2.2) / 0.6)))
     strata = fbm(rng, 0.9, 3)
     rock = mix(np.broadcast_to(rock_a, (S, S, 3)), rock_b, smooth((strata - 0.35) / 0.3))
@@ -254,8 +296,11 @@ def build(folder, si):
     rock = mix(rock, lin(0xa9ad8c), smooth((nf - 0.68) / 0.08) * 0.5)
     c = mix(c, rock, rk)
 
+    deck = np.zeros((S, S), np.float32)
     for kind, xi, yi, di, sci in decor:
         x, y, sc = xi / 256.0, yi / 256.0, sci / 64.0
+        if kind == 8:
+            deck = np.maximum(deck, 1.0 - smooth((np.maximum(np.abs(X - x) - 0.1, np.abs(Y - y)) - 0.95) / 0.12))
         if kind == 1:
             r = 2.3 * sc
             lo_x, hi_x = int(max(0, (x - r - 1) * PX)), int(min(S, (x + r + 1) * PX))
@@ -265,6 +310,21 @@ def build(folder, si):
             k = (1.0 - smooth((d - 1.25 * sc) / (0.9 * sc))) * 0.75
             earth = lin(0x8a7a58)[None, None, :] * (0.85 + 0.12 * g2[lo_y:hi_y, lo_x:hi_x] + 0.2 * n2[lo_y:hi_y, lo_x:hi_x])[..., None]
             c[lo_y:hi_y, lo_x:hi_x] = mix(c[lo_y:hi_y, lo_x:hi_x], earth, k)
+
+    if deck.max() > 0:
+        # tablier du pont : dalles en travers, bordures plus sombres (calcul borne a l'emprise du pont)
+        ys_, xs_ = np.nonzero(deck > 0)
+        sl = (slice(ys_.min(), ys_.max() + 1), slice(xs_.min(), xs_.max() + 1))
+        dk, Xs, Ys = deck[sl], X[sl], Y[sl]
+        jx = band(Xs, 0.5, 0.21, 0.03)
+        jy = band(Ys + 0.25 * (np.floor(Xs / 0.5) % 2), 1.0, 0.46, 0.03)
+        ix, iy = np.floor(Xs / 0.5), np.floor(Ys + 0.25 * (np.floor(Xs / 0.5) % 2))
+        tone = 0.8 + 0.32 * ((np.sin(ix * 12.9898 + iy * 78.233) * 43758.5453) % 1.0)
+        st = lin(0xb4ab98)[None, None, :] * (tone * (0.94 + 0.05 * g2[sl] + 0.07 * n2[sl]))[..., None]
+        st = mix(np.broadcast_to(lin(0x55524a), st.shape), st, jx * jy)
+        c[sl] = mix(c[sl], st, dk)
+        c[sl] = mix(c[sl], lin(0x6f6a5e), np.clip(dk * (1.0 - dk) * 4.0, 0, 1) * 0.8)
+    del deck
 
     rr = np.hypot(X - 28.0, Y - 28.0)
     kp = smooth((4.9 - rr + (nf - 0.5) * 0.5) / 0.5)

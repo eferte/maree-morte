@@ -65,6 +65,8 @@ pub struct Game {
     blocked: Vec<u8> = []
     dist: Vec<u32> = []
     landings: Vec<u64> = []
+    linked: Vec<bool> = []   // debarquements relies a l'abbaye par la terre ferme, sans aucune tour
+    bridge: Vec<u8> = []     // 1 = case de pont : pieges permis, tours interdites
     wrecks: Vec<u64> = []
     maps: Vec<Vec<u8>> = []
     scene: u64 = 0u64

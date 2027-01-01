@@ -150,6 +150,7 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
     }
     g.top = g.hv[28u64 * NV + 28u64]
     g.blocked = Vec.filled<u8>(N * N, B_LIBRE)
+    g.bridge = Vec.filled<u8>(N * N, 0u8)
     g.dist = Vec.filled<u32>(N * N * Z_KINDS, INF)
     let n = u16_at(b, at)
     at = at + 2u64
@@ -167,7 +168,7 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
             7u64 => Decor { kind, x, y, dir, sc: 0.9 },
             _ => Decor { kind, x, y, dir, sc: 0.85 * sc },
         }
-        g.decor.push(d)
+        if kind != 8u64 { g.decor.push(d) }
         match kind {
             0u64 => {
                 core_build(mut g, x, y, 0.7)
@@ -198,6 +199,14 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
                 }
             }
             5u64 => mark(mut g, x, y, 0.5, B_BORD),
+            // Pont : pas de modele, seulement des cases ou l'on ne pose que des pieges.
+            8u64 => {
+                for cy in 0..N {
+                    for cx in 0..N {
+                        if std.f32.hypot(cx.to_f32() + 0.5 - x, cy.to_f32() + 0.5 - y) < sc { g.bridge[cy * N + cx] = 1u8 }
+                    }
+                }
+            }
             6u64 => mark(mut g, x, y, 0.6 * sc, B_OBSTACLE),
             7u64 => {
                 mark(mut g, x, y, 1.8, B_BORD)
@@ -228,6 +237,9 @@ pub fn load_map(mut g: Game, b: [u8]) -> bool {
             }
         }
     }
+    let seen = land_seen(g)
+    g.linked.clear()
+    for i in 0..g.landings.len() { g.linked.push(seen[g.landings[i]] == 1u8) }
     preview(mut g)
     true
 }

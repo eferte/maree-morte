@@ -60,10 +60,11 @@ pub fn update(mut g: Game, dt: f32) {
             g.phase = PH_CLEAN
             g.pt = 0.0
             g.tide = HIGH
+            flow(mut g)
         }
     } else if g.phase == PH_CLEAN {
         g.tide = HIGH
-        if g.zombies.len() == 0u64 {
+        if g.zombies.len() == 0u64 || all_stranded(g) {
             let bonus = wave_bonus(tide_no(g))
             g.coins = g.coins + bonus
             g.wave = g.wave + 1u64

@@ -202,7 +202,15 @@ Herse, filet et cloche se posent aussi sur le sable. Touches 1 à 9 et 0 pour le
 
 ## Décors
 
-Neuf terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, phare des brisants, chantier naval, pierres levées. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 30 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Le menu s'ouvre à chaque partie : on y choisit le mode (Survie ou Stratégie) puis le terrain. La progression est gardée dans `progression.dat`, un fichier encodé.
+Douze terrains : île de l'abbaye, cimetière marin, port fortifié, marais salants, château en ruine, village de pêcheurs, phare des brisants, chantier naval, pierres levées, cirque ambulant, marché, moulin à marée. Une partie se joue sur un seul terrain. Chaque fois que tu repousses 30 marées dans une partie, le terrain suivant s'ouvre pour de bon : il est proposé au début de chaque nouvelle partie, dans une fenêtre de cartes à vignette. Le menu s'ouvre à chaque partie : on y choisit le mode (Survie, Stratégie ou Mission) puis le terrain.
+
+Trois terrains ont une forme à part :
+
+- **Le cirque ambulant** : un îlot relié à l'île par un banc de sable que la pleine mer recouvre. Les noyés surpris par le flot sur l'îlot y restent au sec ; la marée suivante commence sans eux et ils reprennent leur marche dès que la mer se retire.
+- **Le marché** : un faubourg isolé par un chenal profond que seul un pont franchit. Sur le pont, pas de tour : seuls la cloche, la herse et le filet y tiennent. Les scaphandriers, eux, passent par le fond.
+- **Le moulin à marée** : un croissant refermé sur une lagune barrée d'une digue. Aux petites marées la lagune reste en eau et les noyés font le tour ; aux grandes marées elle se vide et ouvre un raccourci vers le moulin.
+
+Le mode Mission enchaîne quinze missions de dix marées, chacune sur un terrain imposé avec ses conditions (armes permises, nombre de tours, bourse, points de vie, coefficients variables). Réussir une mission ouvre la suivante et débloque son terrain pour les autres modes. La progression est gardée dans `progression.dat`, un fichier encodé.
 
 Chaque décor a sa carte (`assets/carteN.bin`) et quatre modèles (`dN_centre`, `dN_bati`, `dN_grand`, `dN_petit`), produits par `tools/build_assets.py`. La palette et les motifs du sol sont dans `ground_fx` et `build_fine` (`rendu/sol.blood`).
 
