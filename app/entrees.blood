@@ -13,6 +13,9 @@ namespace zombies
     RUp
     Wheel { d: f32, precise: bool }
     List { d: i64 }
+    ListWheel { d: f32, precise: bool }
+    Bar { y: f32, h: f32 }
+    BarUp
     Music
     Sounds
     Vol { music: bool, v: u64 }
@@ -215,6 +218,31 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let most = (KINDS - list_vis(g)).to_i64()
             g.ltop = std.num.clamp(std.num.min(g.ltop.to_i64(), most) + d, 0i64, most).to_u64()
         }
+        Msg.ListWheel { d, precise } => {
+            // Molette : un cran = une arme. Geste continu (pave tactile, navigateur) : une arme tous les 40 points.
+            let n = 0i64
+            if precise {
+                g.lacc = g.lacc + d
+                n = (g.lacc / 40.0).to_i64()
+                g.lacc = g.lacc - n.to_f32() * 40.0
+            } else if d < 0.0 {
+                n = -1i64
+            } else if d > 0.0 {
+                n = 1i64
+            }
+            let most = (KINDS - list_vis(g)).to_i64()
+            g.ltop = std.num.clamp(std.num.min(g.ltop.to_i64(), most) + n, 0i64, most).to_u64()
+        }
+        Msg.Bar { y, h } => {
+            // Le curseur de la barre se centre sous le pointeur.
+            g.bar = true
+            let nv = list_vis(g)
+            let most = KINDS - nv
+            let haut = std.f32.max(h, 1.0)
+            let f = (y - haut * nv.to_f32() / KINDS.to_f32() * 0.5) / haut
+            g.ltop = std.num.clamp((f * KINDS.to_f32() + 0.5).to_i64(), 0i64, most.to_i64()).to_u64()
+        }
+        Msg.BarUp => { g.bar = false }
         Msg.Wheel { d, precise } => {
             // Molette : un cran = un pas de 12 %. Trackpad (défilement fin, pincement) : zoom proportionnel
             // au geste, 40 points valant un cran. Un déplacement nul ne change rien.

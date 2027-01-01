@@ -142,9 +142,19 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                     }
                   }
                   v.col("track", ui.Box { w: .Fixed(10.0), h: .Fixed(trackh), style: trk }) { mut v =>
-                    v.row("up", ui.Box { h: .Fixed(before) }) { mut v => v.on_click(Msg.List { d: -3i64 }) }
+                    v.row("up", ui.Box { h: .Fixed(before) }, |mut _v| {})
                     v.row("th", ui.Box { h: .Fixed(thumbh), style: trk_th }, |mut _v| {})
-                    v.row("dn", ui.Box { h: .Fixed(std.f32.max(0.0, trackh - before - thumbh)) }) { mut v => v.on_click(Msg.List { d: 3i64 }) }
+                    v.row("dn", ui.Box { h: .Fixed(std.f32.max(0.0, trackh - before - thumbh)) }, |mut _v| {})
+                  }
+                  // La barre se saisit : un appui y amene le curseur, puis le glisser fait defiler la liste.
+                  v.on_input { move e =>
+                      match e.kind {
+                          ui.InputKind.Down { button, clicks } => if button == ui.Button.Left { ui.Reply<Msg>.Send(Msg.Bar { y: e.y, h: e.rect.h }) } else { ui.Reply<Msg>.Pass },
+                          ui.InputKind.Move => if g.bar { ui.Reply<Msg>.Send(Msg.Bar { y: e.y, h: e.rect.h }) } else { ui.Reply<Msg>.Pass },
+                          ui.InputKind.Up { button } => ui.Reply<Msg>.Send(Msg.BarUp),
+                          ui.InputKind.Cancel => ui.Reply<Msg>.Send(Msg.BarUp),
+                          _ => ui.Reply<Msg>.Pass,
+                      }
                   }
                 }
                 v.row("fill", ui.Box { h: .Fill }, |mut _v| {})
@@ -344,7 +354,11 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         ui.Reply<Msg>.Send(Msg.RDown { x: e.x, y: e.y })
                     }
                 }
-                ui.InputKind.Wheel { dx, dy, precise } => if inside { ui.Reply<Msg>.Send(Msg.List { d: if dy < 0.0 { -1i64 } else { 1i64 } }) } else { ui.Reply<Msg>.Send(Msg.Wheel { d: dy, precise }) },
+                ui.InputKind.Wheel { dx, dy, precise } => {
+                    // Le navigateur ne dit pas si le geste est continu : ses deplacements sont toujours en points.
+                    let fin = precise || g.web
+                    if inside { ui.Reply<Msg>.Send(Msg.ListWheel { d: dy, precise: fin }) } else { ui.Reply<Msg>.Send(Msg.Wheel { d: dy, precise: fin }) }
+                }
                 _ => ui.Reply<Msg>.Pass,
             }
         }

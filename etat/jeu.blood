@@ -126,6 +126,8 @@ pub struct Game {
     snd_voice: Vec<u64> = []
     lost_snd: bool = false
     ltop: u64 = 0u64
+    lacc: f32 = 0.0       // defilement fin de la liste pas encore converti en armes
+    bar: bool = false     // la barre de la liste est saisie
     thumbs: Vec<Vec<ui.engine.TriInst>> = []
     sthumbs: Vec<Vec<ui.engine.TriInst>> = []
     lvl_note: str = ""
