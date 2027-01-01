@@ -28,9 +28,12 @@ accroche('host.js', "lastInterleaved = !!draw(frame, width, height, scale, { bas
   "lastInterleaved = !!draw(frame, width, height, scale, { baseInk: ink, overlayInk, showShapes, showLabels })\n    globalThis.__mm?.trame(frame, width, height, scale)")
 // L'hôte démarre de lui-même dès qu'il est chargé ; ici c'est la page qui le démarre, une fois ses fichiers lus.
 accroche('host.js', "if (typeof document !== 'undefined' && document.getElementById('surface')) {\n  start().catch(fail)\n}", "")
-// Le navigateur n'a pas la police avec laquelle Blood mesure les textes : un libellé un peu plus large
-// que prévu déborde de quelques pixels au lieu d'être coupé.
-accroche('render.js', "      ink.rect(x, y, w, h)\n      ink.clip()", "      ink.rect(x - 0.12 * w - 6, y, 1.24 * w + 12, h)\n      ink.clip()")
+// Le navigateur n'a pas la police avec laquelle Blood mesure les textes : un libellé un peu plus large que prévu
+// est resserré à la largeur mesurée, au lieu de déborder sur son voisin. Au-delà d'un quart de trop, c'est que la
+// mise en page a rogné la place du libellé : il est coupé, comme en natif.
+accroche('render.js', "function paintRun(ink, r, scale) {", "const serre = (ink, text, w) => (ink.measureText(text).width <= w * 1.25 ? w : undefined)\n\nfunction paintRun(ink, r, scale) {")
+accroche('render.js', "      ink.fillText(text, tx, 0)\n", "      ink.fillText(text, tx, 0, serre(ink, text, w))\n")
+accroche('render.js', "      ink.fillText(text, tx, cy)\n", "      ink.fillText(text, tx, cy, serre(ink, text, w))\n")
 JS
 cp web/index.html web/mm.js "$out/"
 cp assets/*.bsm assets/carte*.bin assets/sol*.jpg assets/arbres.png "$out/assets/"
