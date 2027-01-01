@@ -1,6 +1,12 @@
 // textes.blood - textes affiches : noms et descriptions des decors, des noyes et des armes. Les chiffres de t_stats sont ecrits a la main : les tenir a jour avec donnees/armes.blood.
 namespace zombies
 
+pub fn mode_name(m: u64) -> str { if m == MODE_STRATEGIE { "Stratégie" } else { "Survie" } }
+pub fn mode_help(m: u64) -> str {
+    if m == MODE_STRATEGIE { "Le coefficient change à chaque marée : petites marées par un seul gué, grandes marées par toutes les épaves. Regarde les marées à venir avant de bâtir." }
+    else { "La mer descend un peu plus bas à chaque marée, puis reste au plus bas. Tiens le plus longtemps possible." }
+}
+
 pub fn scene_name(s: u64) -> str {
     match s { 0u64 => "L'île de l'abbaye", 1u64 => "Le cimetière marin", 2u64 => "Le port fortifié", 3u64 => "Les marais salants", 4u64 => "Le château en ruine", 5u64 => "Le village de pêcheurs", 6u64 => "Le phare des brisants", 7u64 => "Le chantier naval", _ => "Les pierres levées" }
 }

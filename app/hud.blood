@@ -198,10 +198,15 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 v.col("topcol", ui.Box { gap: 8.0, align: .Start }) { mut v =>
                     v.row("top", ui.Box { w: .Hug, gap: 22.0, align: .Center, style: panel }) { mut v =>
                         v.text("hp", "${goal_name(g.scene)} ${g.hp}/${ABBEY_HP}", txt)
-                        v.text("wave", "Marée ${g.wave + 1u64} · coefficient ${wave_coef(g.wave)}", txt)
+                        v.text("wave", "Marée ${g.wave + 1u64} · coefficient ${mode_coef(g.mode, g.wave)}", txt)
                         v.text("tide", "Mer ${(g.tide * 10.0).to_u64() / 10u64},${(g.tide * 10.0).to_u64() % 10u64} m", txt)
                         v.text("zz", "Noyés ${g.zombies.len()} (+${g.queue.len()})", txt)
                         v.text("phase", phase_text(g), txt)
+                    }
+                    if g.mode == MODE_STRATEGIE && !ended {
+                        v.row("next", ui.Box { w: .Hug, style: panel }) { mut v =>
+                            v.text("n", "Mode Stratégie · coefficients à venir : ${mode_coef(g.mode, g.wave + 1u64)} · ${mode_coef(g.mode, g.wave + 2u64)} · ${mode_coef(g.mode, g.wave + 3u64)}", small)
+                        }
                     }
                     if g.bench {
                         v.row("scenes", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: panel }) { mut v =>
@@ -301,7 +306,11 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
         if g.menu {
             v.col("veil", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
                 v.col("menu", ui.Box { w: .Hug, gap: 12.0, align: .Center, style: sheet }) { mut v =>
-                    v.text("t", "Choisis ton terrain", big)
+                    v.text("t", "Choisis ton mode et ton terrain", big)
+                    v.row("modes", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                        for m in 0..MODES { v.button_styled("m${m}", mode_name(m), if m == g.mode { go } else { btn }, Msg.Mode { m }) }
+                    }
+                    v.text("mh", mode_help(g.mode), gold)
                     v.text("st", "Un nouveau terrain s'ouvre chaque fois que tu repousses ${SCENE_LEN} marées dans une partie.", small)
                     for r in 0..3u64 {
                         v.row("r${r}", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>

@@ -57,7 +57,7 @@ fn suite(mut g: Game, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         w.g.soltex = w.g.solok[0u64]
         w.g.treeok = arbres != 0u32
         w.g.opened = std.num.clamp(ouverts.to_u64(), 1u64, SCENES)
-        w.g.menu = w.g.opened > 1u64
+        w.g.menu = true
         let mb = w.g.maps[0u64].clone()
         w.g.loaded = load_map(mut w.g, mb)
         for i in 0..(mesh_names().len() * SLOTS) { w.g.sprites.push(Sprite {}) }

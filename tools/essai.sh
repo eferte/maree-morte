@@ -9,7 +9,7 @@ import sys
 p="main.blood"; s=open(p,encoding="utf-8").read()
 a="        g.loaded = load_map(mut g, mb)"
 s=s.replace(a,a+"\n        g.music = false\n        g.sounds = false\n        set_scene(mut g, "+sys.argv[1]+"u64)\n        "+sys.argv[2],1)
-s=s.replace("g.menu = g.opened > 1u64 && !bench","g.menu = false",1)
+s=s.replace("g.menu = !bench","g.menu = false",1)
 open(p,"w",encoding="utf-8").write(s)
 PY
 blood build zombies.main -o build/bm_test.exe 2>&1 | tail -1

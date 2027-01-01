@@ -370,3 +370,37 @@ test "apercu du parcours" {
         assert g.route.len() == base.len()
     }
 }
+
+test "modes" {
+    // Survie : inchange. Strategie : jamais plus bas que Survie, et un vrai cycle apres les premieres marees.
+    assert mode_low(MODE_SURVIE, 12u64) == wave_low(12u64)
+    assert mode_count(MODE_SURVIE, 12u64, 0u64) == wave_count(12u64, 0u64)
+    let lo: f32 = 9.0
+    let hi: f32 = 0.0
+    for w in 0..40u64 {
+        assert mode_low(MODE_STRATEGIE, w) >= wave_low(w)
+        assert mode_low(MODE_STRATEGIE, w) <= 3.3
+        assert mode_coef(MODE_STRATEGIE, w) >= 45u64 && mode_coef(MODE_STRATEGIE, w) <= 120u64
+        if w >= 10u64 {
+            lo = std.f32.min(lo, mode_low(MODE_STRATEGIE, w))
+            hi = std.f32.max(hi, mode_low(MODE_STRATEGIE, w))
+        }
+    }
+    assert lo < 0.2 && hi > 2.5
+    provide { std.sys.Host } {
+        let g = fresh()
+        g.mode = MODE_STRATEGIE
+        restart(mut g)
+        let steps = 0u64
+        while g.phase != PH_LOST && g.wave < 3u64 && steps < 40000u64 {
+            if g.phase == PH_BUILD {
+                bot_build(mut g)
+                launch(mut g)
+            }
+            update(mut g, 0.05)
+            steps = steps + 1u64
+        }
+        let _ = dbg("strategie : maree ${g.wave + 1u64}, abbaye ${g.hp}")
+        assert g.wave >= 2u64
+    }
+}

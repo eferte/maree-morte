@@ -84,6 +84,7 @@ pub struct Game {
     bench: bool = false
     opened: u64 = 1u64
     menu: bool = false
+    mode: u64 = 0u64   // MODE_SURVIE ou MODE_STRATEGIE
     save: bool = false
     cox: f32 = 16.0
     coy: f32 = 16.0

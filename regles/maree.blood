@@ -11,7 +11,7 @@ pub fn launch(mut g: Game) {
     g.pt = 0.0
     g.queue.clear()
     for k in 0..4u64 {
-        for i in 0..wave_count(g.wave, k) { g.queue.push(k) }
+        for i in 0..mode_count(g.mode, g.wave, k) { g.queue.push(k) }
     }
     let n = g.queue.len()
     for i in 0..n {
@@ -22,7 +22,7 @@ pub fn launch(mut g: Game) {
     }
     g.spawn_iv = (EBB_S + wave_slack(g.wave) - 12.0) / std.f32.max(1.0, n.to_f32())
     g.spawn_t = 5.0
-    say(mut g, "La mer se retire… coefficient ${wave_coef(g.wave)}")
+    say(mut g, "La mer se retire… coefficient ${mode_coef(g.mode, g.wave)}")
 }
 
 pub fn update(mut g: Game, dt: f32) {
@@ -35,7 +35,7 @@ pub fn update(mut g: Game, dt: f32) {
         parts_tick(mut g, dt)
         return
     }
-    let low = wave_low(g.wave)
+    let low = mode_low(g.mode, g.wave)
     g.pt = g.pt + dt
     let dry: f32 = if g.phase == PH_BUILD { 0.0 } else { 1.0 }
     g.wither = g.wither + std.f32.clamp(dry - g.wither, -dt / 5.0, dt / 9.0)

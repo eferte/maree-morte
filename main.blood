@@ -28,7 +28,7 @@ pub fn start(bench: bool) -> u8 needs { std.sys.Fs, ui.WindowHost, Mci, Sol } {
         let sv: Vec<u8> = try { std.sys.Fs.read("${root}progression.dat")? } catch { std.sys.IoError => [] }
         g.opened = save_read(sv)
         if bench { g.opened = SCENES }
-        g.menu = g.opened > 1u64 && !bench
+        g.menu = !bench
         let mb = g.maps[0u64].clone()
         g.loaded = load_map(mut g, mb)
     }
