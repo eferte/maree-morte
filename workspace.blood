@@ -1,1 +1,1 @@
-Workspace { members: [".", "vendor/ui", "vendor/ui_app", "vendor/ui_authority", "vendor/ui_doc", "vendor/ui_handoff", "vendor/ui_render_plan", "vendor/ui_tokens"] }
+Workspace { members: [".", "vendor/ui", "vendor/ui_app", "vendor/ui_authority", "vendor/ui_doc", "vendor/ui_handoff", "vendor/ui_render_plan", "vendor/ui_tokens", "vendor/ui_web"] }

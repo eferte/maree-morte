@@ -111,6 +111,7 @@ pub struct Game {
     snd: Vec<u64> = []
     gore: Vec<f32> = []
     snd_ok: bool = false
+    son_cmds: Vec<str> = []   // commandes MCI a executer par l'hote
     music: bool = true
     sounds: bool = true
     mvol: f32 = 0.0
@@ -160,6 +161,9 @@ pub struct Game {
     sel: i64 = -1i64
     started: bool = false
     last_ns: u64 = 0u64
+    web: bool = false     // vrai dans le navigateur : la page peint la scene et garde la progression
+    now_ns: u64 = 0u64   // horloge posee par l'hote avant chaque message
+    dt: f32 = 0.016       // duree de la derniere image, pour le son
     fps: f32 = 60.0
     note: str = ""
     note_t: f32 = 0.0

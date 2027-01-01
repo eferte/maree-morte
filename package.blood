@@ -3,9 +3,9 @@ Package {
     version: "0.1.0"
     entry: "zombies.main"
     windows: Windows { icon: "assets/mareemortelle.ico", product: "Marée Mortelle", description: "Marée Mortelle" }
-    deps: [Dep { name: "ui", source: .Path { path: "vendor/ui" }, allow_ffi: true }, Dep { name: "ui.app", source: .Path { path: "vendor/ui_app" }, allow_ffi: true }]
+    deps: [Dep { name: "ui", source: .Path { path: "vendor/ui" }, allow_ffi: true }, Dep { name: "ui.app", source: .Path { path: "vendor/ui_app" }, allow_ffi: true }, Dep { name: "ui.web", source: .Path { path: "vendor/ui_web" }, allow_ffi: true }]
     ffi: .Some { value: Ffi {
-        symbols: ["mciSendStringA", "bm_ground", "bm_size"]
+        symbols: ["mciSendStringA", "bm_ground", "bm_size", "open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "mm_*"]
         windows: Link { libs: ["winmm"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
         macos: Link { c_sources: ["mac/son_mac.m", "mac/app_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AVFoundation"] }
     } }

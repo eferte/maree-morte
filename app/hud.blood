@@ -92,7 +92,9 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let sea = v.style(ui.Style { bg: .Some(ui.Color.srgb(10u8, 51u8, 87u8, 1.0)), radius: 8.0 })
     let sea_off = v.style(ui.Style { bg: .Some(ui.Color.srgb(11u8, 17u8, 23u8, 1.0)), radius: 8.0 })
     let lockq = v.style(ui.Style { color: .Some(ui.Color.srgb(70u8, 86u8, 98u8, 1.0)), font: ui.Font { size_pt: 44.0 } })
-    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
+    // Dans le navigateur la scene est peinte par la page, sous l'interface : le fond doit rester transparent.
+    let fond = if g.web { v.style(ui.Style {}) } else { bg }
+    v.stack("root", ui.Box { h: .Fill, style: fond }) { mut v =>
         v.tris(g.out.view_of())
         v.row("lay", ui.Box { h: .Fill }) { mut v =>
             v.col("side", ui.Box { w: .Fixed(SIDE), h: .Fill, gap: 10.0, pad: ui.Insets.all(12.0), style: side }) { mut v =>

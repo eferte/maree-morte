@@ -35,27 +35,29 @@ fn sfx_gap(i: u64) -> u64 {
     match i { 0u64 => 90u64, 22u64 => 110u64, 9u64 => 140u64, 16u64 => 450u64, 2u64 => 120u64, 3u64 => 120u64, 10u64 => 250u64, 23u64 => 520u64, 24u64 => 420u64, _ => 50u64 }
 }
 
-pub fn snd_init(mut g: Game) needs { Mci } {
+// Le jeu ne joue rien lui-meme : `snd_init` et `snd_tick` ecrivent des commandes MCI dans `g.son_cmds`,
+// que l'hote execute (`snd_envoi` pour la fenetre, la page pour le navigateur).
+pub fn snd_init(mut g: Game) {
     for i in 0..NSFX {
         for v in 0..VOICES {
-            let _ = mci("open \"${g.root}assets/sons/son_${sfx_name(i)}.wav\" type mpegvideo alias s${i}v${v}")
+            g.son_cmds.push("open \"${g.root}assets/sons/son_${sfx_name(i)}.wav\" type mpegvideo alias s${i}v${v}")
         }
         g.snd_last.push(0u64)
         g.snd_voice.push(0u64)
     }
     for i in 0..NMUS {
-        let _ = mci("open \"${g.root}assets/sons/air_calme${i}.wav\" type mpegvideo alias mc${i}")
-        let _ = mci("open \"${g.root}assets/sons/air_assaut${i}.wav\" type mpegvideo alias mt${i}")
-        let _ = mci("setaudio mc${i} volume to 0")
-        let _ = mci("setaudio mt${i} volume to 0")
+        g.son_cmds.push("open \"${g.root}assets/sons/air_calme${i}.wav\" type mpegvideo alias mc${i}")
+        g.son_cmds.push("open \"${g.root}assets/sons/air_assaut${i}.wav\" type mpegvideo alias mt${i}")
+        g.son_cmds.push("setaudio mc${i} volume to 0")
+        g.son_cmds.push("setaudio mt${i} volume to 0")
     }
-    let _ = mci("play mc0 repeat")
+    g.son_cmds.push("play mc0 repeat")
     g.snd_ok = true
 }
 
 fn key_of(k: u64) -> u64 { if k == 0u64 { 0u64 } else { (k - 1u64) % 10000u64 } }
 
-pub fn snd_tick(mut g: Game, dt: f32, now_ms: u64) needs { Mci } {
+pub fn snd_tick(mut g: Game, dt: f32, now_ms: u64) {
     if !g.snd_ok { snd_init(mut g) }
     if g.phase == PH_LOST && !g.lost_snd {
         g.lost_snd = true
@@ -65,7 +67,7 @@ pub fn snd_tick(mut g: Game, dt: f32, now_ms: u64) needs { Mci } {
     if g.sset != g.slev {
         g.sset = g.slev
         for i in 0..NSFX {
-            for v in 0..VOICES { let _ = mci("setaudio s${i}v${v} volume to ${g.slev * 100u64}") }
+            for v in 0..VOICES { g.son_cmds.push("setaudio s${i}v${v} volume to ${g.slev * 100u64}") }
         }
     }
     for k in 0..g.snd.len() {
@@ -74,7 +76,7 @@ pub fn snd_tick(mut g: Game, dt: f32, now_ms: u64) needs { Mci } {
             g.snd_last[i] = now_ms
             let v = g.snd_voice[i]
             g.snd_voice[i] = (v + 1u64) % VOICES
-            let _ = mci("play s${i}v${v} from 0")
+            g.son_cmds.push("play s${i}v${v} from 0")
         }
     }
     g.snd.clear()
@@ -87,22 +89,28 @@ pub fn snd_tick(mut g: Game, dt: f32, now_ms: u64) needs { Mci } {
     let vt = std.num.min((g.mvol * g.mmix * 70.0).to_u64() * 10u64, 1000u64)
     let wi = g.wave % NMUS
     if vt == 0u64 && g.mti != wi {
-        let _ = mci("stop mt${g.mti}")
+        g.son_cmds.push("stop mt${g.mti}")
         g.mti = wi
         g.mset = 0u64
     }
     let ci = (g.wave + 1u64) % NMUS
     if vc == 0u64 && g.mci != ci && g.mmix > 0.5 {
-        let _ = mci("stop mc${g.mci}")
+        g.son_cmds.push("stop mc${g.mci}")
         g.mci = ci
-        let _ = mci("play mc${ci} from 0 repeat")
+        g.son_cmds.push("play mc${ci} from 0 repeat")
         g.mset = 0u64
     }
-    if vt > 0u64 && key_of(g.mset) == 0u64 { let _ = mci("play mt${g.mti} from 0 repeat") }
+    if vt > 0u64 && key_of(g.mset) == 0u64 { g.son_cmds.push("play mt${g.mti} from 0 repeat") }
     let key = vc * 10000u64 + vt + 1u64
     if key != g.mset {
         g.mset = key
-        let _ = mci("setaudio mc${g.mci} volume to ${vc}")
-        let _ = mci("setaudio mt${g.mti} volume to ${vt}")
+        g.son_cmds.push("setaudio mc${g.mci} volume to ${vc}")
+        g.son_cmds.push("setaudio mt${g.mti} volume to ${vt}")
     }
+}
+
+// Execute les commandes en attente (winmm sous Windows, `mac/son_mac.m` sur Mac).
+pub fn snd_envoi(mut g: Game) needs { Mci } {
+    for k in 0..g.son_cmds.len() { let _ = mci(g.son_cmds[k]) }
+    g.son_cmds.clear()
 }

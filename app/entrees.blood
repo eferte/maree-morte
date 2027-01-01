@@ -47,7 +47,45 @@ fn target(g: Game) -> i64 {
     if g.hov { tower_at(g, g.hx, g.hy) } else { -1i64 }
 }
 
-fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.sys.Fs } {
+// Traitement d'un message par la fenetre : horloge, texture du sol, regles, puis disque et son.
+// `on` ne touche ni a l'horloge, ni au disque, ni au son : l'hote (ici la fenetre, `web.blood` pour le navigateur) s'en charge.
+fn sur(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.sys.Fs } {
+    g.now_ns = std.perf.now_ns()
+    let tick = match msg { Msg.Tick => true, _ => false }
+    if tick {
+        let sz = Sol.size()
+        if sz > 0u32 { resize(mut g, (sz / 65536u32).to_f32(), (sz % 65536u32).to_f32()) }
+        let st = Sol.set(g.scene.to_u32(), sol_lod(g), if g.root == "" { 0u32 } else { 1u32 })
+        g.soltex = g.solok[g.scene] && st != 2u32
+    }
+    on(mut g, move msg, mut cmds)
+    if g.save {
+        g.save = false
+        let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.opened))?; true } catch { std.sys.IoError => false }
+    }
+    if tick {
+        snd_tick(mut g, g.dt, g.now_ns / 1000000u64)
+        snd_envoi(mut g)
+    }
+}
+
+// Zoom autour du centre : `d` > 0 eloigne. `precise` : geste continu (pave tactile, pincement).
+fn zoomer(mut g: Game, d: f32, precise: bool) {
+    let k: f32 = if precise { std.f32.exp(-d * 0.002833) } else if d < 0.0 { 1.12 } else if d > 0.0 { 0.893 } else { 1.0 }
+    let z = std.f32.clamp(g.zoom * k, 9.0, 90.0)
+    let f = z / g.zoom
+    g.panx = g.panx * f
+    g.pany = g.pany * f
+    g.zoom = z
+}
+
+// Finesse de la texture de sol voulue par le zoom : 0 (pleine), 1 ou 2.
+fn sol_lod(g: Game) -> u32 {
+    let ppt = KX * g.zoom * 1.5
+    if ppt > 52.0 { 0u32 } else if ppt > 26.0 { 1u32 } else { 2u32 }
+}
+
+fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         Msg.Start => {
             if !g.started {
@@ -56,7 +94,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             }
         }
         Msg.Tick => {
-            let now = std.perf.now_ns()
+            let now = g.now_ns
             let dt: f32 = if g.last_ns > 0u64 { (now - g.last_ns).to_f32() / 1000000000.0 } else { 0.016 }
             g.last_ns = now
             if dt > 0.0001 { g.fps = g.fps * 0.92 + 0.08 / dt }
@@ -68,20 +106,10 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
             let pace = if g.speed >= 3.0 { 3.2 } else if g.speed >= 2.0 { 2.4 } else { 1.5 }
             let n = 4u64
             if !g.menu { for i in 0..n { update(mut g, step * pace / 4.0) } }
-            if g.save {
-                g.save = false
-                let _ = try { std.sys.Fs.write("${g.root}progression.dat", save_bytes(g.opened))?; true } catch { std.sys.IoError => false }
-            }
             pick_cell(mut g)
             ghost_tick(mut g)
-            let sz = Sol.size()
-            if sz > 0u32 { resize(mut g, (sz / 65536u32).to_f32(), (sz % 65536u32).to_f32()) }
-            let ppt = KX * g.zoom * 1.5
-            let lod = if ppt > 52.0 { 0u32 } else if ppt > 26.0 { 1u32 } else { 2u32 }
-            let st = Sol.set(g.scene.to_u32(), lod, if g.root == "" { 0u32 } else { 1u32 })
-            g.soltex = g.solok[g.scene] && st != 2u32
+            g.dt = dt
             render(mut g)
-            snd_tick(mut g, dt, now / 1000000u64)
             cmds.after(std.time.millis(2), Msg.Tick)
         }
         Msg.Mouse { x, y, w, h } => {
@@ -190,12 +218,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Mci, Sol, std.
         Msg.Wheel { d, precise } => {
             // Molette : un cran = un pas de 12 %. Trackpad (défilement fin, pincement) : zoom proportionnel
             // au geste, 40 points valant un cran. Un déplacement nul ne change rien.
-            let k: f32 = if precise { std.f32.exp(-d * 0.002833) } else if d < 0.0 { 1.12 } else if d > 0.0 { 0.893 } else { 1.0 }
-            let z = std.f32.clamp(g.zoom * k, 9.0, 90.0)
-            let f = z / g.zoom
-            g.panx = g.panx * f
-            g.pany = g.pany * f
-            g.zoom = z
+            zoomer(mut g, d, precise)
         }
         Msg.Pick { k } => {
             sfx(mut g, if !unlocked(g, k.to_u64()) || g.coins < price(g, k.to_u64()) { 8u64 } else { 15u64 })

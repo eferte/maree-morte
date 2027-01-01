@@ -58,6 +58,19 @@ Le rendu passe par Metal (`vendor/ui/mac`) et le son par AVFoundation (`mac/son_
 | Q, E | tourner la vue au clavier |
 | molette, flèches | zoom, déplacement |
 
+
+### Navigateur
+
+Le même code Blood se compile en WebAssembly ; la page n'ajoute que ce qui est propre au navigateur (dessin WebGL2 de la scène, son par Web Audio, progression gardée dans le stockage local).
+
+```sh
+brew install llvm lld ffmpeg   # une fois : clang et wasm-ld pour le WebAssembly, ffmpeg pour compresser les sons
+sh tools/web.sh                # fabrique build/web
+python3 -m http.server 8124 --directory build/web
+```
+
+Puis ouvrir <http://localhost:8124>. `web.blood` expose le jeu à la page, `web/` contient la page, `vendor/ui_web` est l'hôte navigateur de Blood.
+
 ## Les fichiers
 
 | Fichier | Rôle |

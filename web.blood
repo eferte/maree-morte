@@ -1,0 +1,207 @@
+// web.blood - entree du navigateur : le jeu compile en WebAssembly, sans aucune importation.
+// La page (`web/`) fournit les fichiers, l'horloge, le dessin des triangles et la sauvegarde ; ce fichier n'expose que des fonctions.
+namespace zombies
+
+struct Web { s: ui.web.Surface<Msg>, g: Game }
+
+fn suite(mut g: Game, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let c = move cmds
+    on(mut g, move msg, mut c)
+    c
+}
+
+@export("open_surface") pub fn open_surface(w: f32, h: f32, reduced: u32) -> u64 {
+    let g = Game { rng: std.rand.seeded(20261229u64), web: true }
+    std.hot.box_new(Web { s: ui.web.Surface.open<Msg>(w, h, reduced != 0u32), g: move g })
+}
+
+@export("close_surface") pub fn close_surface(h: u64) -> u32 { if std.hot.try_box_drop<Web>(h) { 1u32 } else { 0u32 } }
+
+// Nom du maillage `i` (sans extension), ecrit dans `out` ; 0 apres le dernier.
+@export("mm_nom") pub fn mm_nom(i: u32, mut out: [u8]) -> u32 {
+    let names = mesh_names()
+    if i.to_u64() >= names.len() { return 0u32 }
+    let src: [u8] = names[i.to_u64()]
+    if src.len > out.len { return 0u32 }
+    for k in 0..src.len { out[k] = src[k] }
+    src.len.to_u32()
+}
+
+// Nombre de decors : la page charge `carte.bin`, puis `carte1.bin` ... et les textures de sol.
+@export("mm_decors") pub fn mm_decors() -> u32 { SCENES.to_u32() }
+
+// Un maillage `.bsm`, dans l'ordre de `mm_nom`.
+@export("mm_mesh") pub fn mm_mesh(h: u64, b: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        w.g.meshes.push(load_mesh(b))
+        1u32
+    } ?? 0u32
+}
+
+// Une carte de decor, dans l'ordre des decors.
+@export("mm_carte") pub fn mm_carte(h: u64, b: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        let v: Vec<u8> = []
+        for k in 0..b.len { v.push(b[k]) }
+        w.g.maps.push(move v)
+        1u32
+    } ?? 0u32
+}
+
+// Tous les fichiers sont donnes : `sols` a un bit par decor dont la texture de sol est chargee,
+// `arbres` dit si l'atlas des arbres l'est, `ouverts` est la progression gardee par le navigateur.
+@export("mm_pret") pub fn mm_pret(h: u64, sols: u32, arbres: u32, ouverts: u32, larg: f32, haut: f32) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        for s in 0..SCENES { w.g.sthumbs.push(scene_thumb(s)) }
+        for s in 0..SCENES { w.g.solok.push((sols >> s.to_u32()) & 1u32 == 1u32) }
+        w.g.soltex = w.g.solok[0u64]
+        w.g.treeok = arbres != 0u32
+        w.g.opened = std.num.clamp(ouverts.to_u64(), 1u64, SCENES)
+        w.g.menu = w.g.opened > 1u64
+        let mb = w.g.maps[0u64].clone()
+        w.g.loaded = load_map(mut w.g, mb)
+        for i in 0..(mesh_names().len() * SLOTS) { w.g.sprites.push(Sprite {}) }
+        resize(mut w.g, larg, haut)
+        if w.g.loaded {
+            flow(mut w.g)
+            render(mut w.g)
+        }
+        if w.g.loaded { 1u32 } else { 0u32 }
+    } ?? 0u32
+}
+
+// Taille de l'ecran en pixels CSS.
+@export("mm_taille") pub fn mm_taille(h: u64, larg: f32, haut: f32) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        resize(mut w.g, larg, haut)
+        1u32
+    } ?? 0u32
+}
+
+// Pincement a deux doigts ou au pave tactile : zoome la carte (`d` > 0 eloigne).
+@export("mm_pince") pub fn mm_pince(h: u64, d: f32) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        zoomer(mut w.g, d, true)
+        1u32
+    } ?? 0u32
+}
+
+@export("step_surface") pub fn step_surface(h: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    w.g.now_ns = now_ns
+    if w.g.scene < w.g.solok.len() { w.g.soltex = w.g.solok[w.g.scene] }
+    let fh = w.s.step_with(mut w.g, now_ns, kind, mods, a, b, draw, suite)
+    std.hot.box_put(h, move w)
+    ui.web.write_header(fh, mut header)
+}
+
+@export("edit_surface") pub fn edit_surface(h: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        w.g.now_ns = time_ns
+        if w.s.edit_with(mut w.g, id, time_ns, basis, command, anchor, caret, data, draw, suite) { 1u32 } else { 0u32 }
+    } ?? 0u32
+}
+
+@export("read_surface_quads") pub fn read_quads(h: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_quads(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_tris") pub fn read_tris(h: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_tris(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_icons") pub fn read_icons(h: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_icons(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_runs") pub fn read_runs(h: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_runs(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_glyphs") pub fn read_glyphs(h: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_glyphs(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_strokes") pub fn read_strokes(h: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_strokes(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_images") pub fn read_images(h: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_images(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_clips") pub fn read_clips(h: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_clips(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_text") pub fn read_text(h: u64, mut out: [u8]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_text(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_controls") pub fn read_controls(h: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_controls(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_names") pub fn read_names(h: u64, mut out: [u8]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_names(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_surfaces") pub fn read_surfaces(h: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_surfaces(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+
+// Commandes de son en attente, une par ligne (texte MCI : open, play, stop, setaudio) ; la page les joue par Web Audio.
+// Rend le nombre d'octets ecrits ; ce qui ne tient pas dans `out` reste pour l'appel suivant.
+@export("mm_sons") pub fn mm_sons(h: u64, mut out: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        let n = 0u64
+        let pris = 0u64
+        for k in 0..w.g.son_cmds.len() {
+            let src: [u8] = w.g.son_cmds[k]
+            if n + src.len + 1u64 > out.len { break }
+            for i in 0..src.len { out[n + i] = src[i] }
+            out[n + src.len] = 10u8
+            n = n + src.len + 1u64
+            pris = k + 1u64
+        }
+        let reste: Vec<str> = []
+        for k in pris..w.g.son_cmds.len() { reste.push(w.g.son_cmds[k].clone()) }
+        w.g.son_cmds = move reste
+        n.to_u32()
+    } ?? 0u32
+}
+
+// Ce que la page doit savoir apres chaque image : decor courant (8 bits), finesse du sol voulue (2 bits),
+// decors ouverts a garder (8 bits), nombre de triangles de la scene en tete de liste (le reste).
+@export("mm_etat") pub fn mm_etat(h: u64) -> u64 {
+    std.hot.try_with_box_mut<Web, u64>(h) { mut w =>
+        w.g.save = false
+        if w.g.started { snd_tick(mut w.g, w.g.dt, w.g.now_ns / 1000000u64) }
+        w.g.scene | (sol_lod(w.g).to_u64() << 8u64) | (w.g.opened << 16u64) | (w.g.out.len() << 32u64)
+    } ?? 0u64
+}
