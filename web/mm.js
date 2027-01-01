@@ -461,6 +461,9 @@ try {
     scene.texture(1, fichiers.arbres)
     dessus.texture(1, fichiers.arbres)
   } catch (err) { console.warn('arbres.png', err) }
+  // Le sol du premier décor est posé avant la première image : rien ne la redessine tant que la souris n'a pas bougé.
+  await poserSol(0)
+  decorVu = 0
 
   // Un navigateur ne joue du son qu'après un geste : on ouvre le son au premier clic ou à la première touche.
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, ouvrirSon, { capture: true })
