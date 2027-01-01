@@ -23,7 +23,7 @@ pub fn menu_rows(g: Game) -> u64 { if g.mode == MODE_MISSION { (MISSIONS + 2u64)
 pub fn menu_rowh(g: Game) -> f32 { if g.mode == MODE_MISSION { 124.0 } else { 194.0 } }
 pub fn menu_vis(g: Game) -> u64 {
     let rowh = menu_rowh(g)
-    std.num.clamp(((g.h - 190.0) / rowh).to_u64(), 1u64, menu_rows(g))
+    std.num.clamp(((g.h - 240.0) / rowh).to_u64(), 1u64, menu_rows(g))
 }
 
 fn next_text(g: Game) -> str {
@@ -91,6 +91,8 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let wide_off = v.style(ui.Style { bg: .Some(ui.Color.srgb(26u8, 32u8, 38u8, 1.0)), radius: 6.0 })
     let wide_go = v.style(ui.Style { bg: .Some(ui.Color.srgb(36u8, 120u8, 150u8, 1.0)), hover_bg: .Some(ui.Color.srgb(50u8, 150u8, 185u8, 1.0)), radius: 6.0 })
     let ctx = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 20u8, 28u8, 0.95)), radius: 10.0, border_w: 1.0, border: .Some(ui.Color.srgb(255u8, 200u8, 80u8, 0.8)) })
+    let trk_plain = v.style(ui.Style { bg: .Some(ui.Color.srgb(120u8, 146u8, 164u8, 1.0)), radius: 5.0 })
+    let trk_held = v.style(ui.Style { bg: .Some(ui.Color.srgb(170u8, 196u8, 214u8, 1.0)), radius: 5.0 })
     let trk = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 32u8, 42u8, 1.0)), radius: 5.0 })
     let trk_th = v.style(ui.Style { bg: .Some(ui.Color.srgb(120u8, 146u8, 164u8, 1.0)), hover_bg: .Some(ui.Color.srgb(160u8, 186u8, 204u8, 1.0)), radius: 5.0 })
     let ended = g.phase == PH_WON || g.phase == PH_LOST
@@ -380,12 +382,23 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                       if mvis < mall {
                           v.col("mtrack", ui.Box { w: .Fixed(16.0), h: .Fixed(mtrk), style: trk }) { mut v =>
                               v.row("up", ui.Box { h: .Fixed(mbefore) }, |mut _v| {})
-                              v.row("th", ui.Box { h: .Fixed(mth), style: trk_th }, |mut _v| {})
+                              v.row("th", ui.Box { h: .Fixed(mth), style: if g.mbar { trk_held } else { trk_plain } }) { mut v =>
+                                  // Saisie du curseur : il ne saute pas, il suit le pointeur.
+                                  v.on_drag { ev =>
+                                      match ev.kind {
+                                          ui.DragKind.Start => Option.Some(Msg.MenuDrag { k: 1u64, r: 0.0, d: 0.0 }),
+                                          ui.DragKind.Move => Option.Some(Msg.MenuDrag { k: 2u64, r: 0.0, d: (ev.y - ev.start_y) / mtrk }),
+                                          _ => Option.Some(Msg.MenuDrag { k: 3u64, r: 0.0, d: 0.0 }),
+                                      }
+                                  }
+                              }
                               v.row("dn", ui.Box { h: .Fixed(std.f32.max(0.0, mtrk - mbefore - mth)) }, |mut _v| {})
-                              v.on_input { move e =>
-                                  match e.kind {
-                                      ui.InputKind.Down { button, clicks } => if button == ui.Button.Left { ui.Reply<Msg>.Send(Msg.MenuBar { y: e.y, h: e.rect.h }) } else { ui.Reply<Msg>.Pass },
-                                      _ => ui.Reply<Msg>.Pass,
+                              // Appui sur la piste : le curseur vient sous le pointeur, puis le suit.
+                              v.on_drag { ev =>
+                                  match ev.kind {
+                                      ui.DragKind.Start => Option.Some(Msg.MenuDrag { k: 0u64, r: ev.ratio_y(), d: 0.0 }),
+                                      ui.DragKind.Move => Option.Some(Msg.MenuDrag { k: 2u64, r: 0.0, d: (ev.y - ev.start_y) / mtrk }),
+                                      _ => Option.Some(Msg.MenuDrag { k: 3u64, r: 0.0, d: 0.0 }),
                                   }
                               }
                           }
@@ -414,6 +427,9 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         if button != ui.Button.Left { ui.Reply<Msg>.Take } else if ry >= 36.0 && ry <= 70.0 { ui.Reply<Msg>.Send(Msg.Up) } else if ry >= 98.0 && ry <= 132.0 { ui.Reply<Msg>.Send(Msg.Sell) } else { ui.Reply<Msg>.Take }
                     } else if inhud {
                         ui.Reply<Msg>.Pass
+                    } else if g.menu {
+                        // Le menu est devant : un appui a cote de ses boutons ne doit pas saisir la carte.
+                        ui.Reply<Msg>.Take
                     } else if button == ui.Button.Left {
                         ui.Reply<Msg>.Send(Msg.LDown { x: e.x, y: e.y })
                     } else {

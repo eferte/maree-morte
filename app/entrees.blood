@@ -15,8 +15,7 @@ namespace zombies
     List { d: i64 }
     ListWheel { d: f32, precise: bool }
     MenuRow { d: i64 }
-    MenuBar { y: f32, h: f32 }
-    MenuBarUp
+    MenuDrag { k: u64, r: f32, d: f32 }
     Bar { y: f32, h: f32 }
     BarUp
     Music
@@ -121,14 +120,6 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             cmds.after(std.time.millis(2), Msg.Tick)
         }
         Msg.Mouse { x, y, w, h } => {
-            if g.mbar {
-                let nv = menu_vis(g)
-                let all = menu_rows(g)
-                let pas = (nv.to_f32() * menu_rowh(g) - 12.0) / all.to_f32()
-                let d = (y - g.mby) / pas
-                let n = if d < 0.0 { (d - 0.5).to_i64() } else { (d + 0.5).to_i64() }
-                g.mtop = std.num.clamp(g.mb0.to_i64() + n, 0i64, (all - nv).to_i64()).to_u64()
-            }
             if g.press {
                 let dx = x - g.lastx
                 let dy = y - g.lasty
@@ -199,7 +190,6 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             g.drag = false
         }
         Msg.LUp => {
-            g.mbar = false
             let click = g.press && !g.moved
             g.press = false
             if click { cmds.after(std.time.millis(0), Msg.Click { x: g.mx, y: g.my, w: g.w, h: g.h }) }
@@ -257,19 +247,29 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             g.ltop = std.num.clamp((f * KINDS.to_f32() + 0.5).to_i64(), 0i64, most.to_i64()).to_u64()
         }
         Msg.BarUp => { g.bar = false }
-        Msg.MenuBar { y, h } => {
-            // Comme la barre de l'arsenal : le curseur se centre sous le pointeur.
-            g.mbar = true
+        Msg.MenuDrag { k, r, d } => {
+            // k : 0 appui sur la piste (r = hauteur relative), 1 saisie du curseur, 2 glisser (d = course relative), 3 fin.
             let nv = menu_vis(g)
             let all = menu_rows(g)
-            let haut = std.f32.max(h, 1.0)
-            let f = (y - haut * nv.to_f32() / all.to_f32() * 0.5) / haut
-            g.mtop = std.num.clamp((f * all.to_f32() + 0.5).to_i64(), 0i64, (all - nv).to_i64()).to_u64()
-            // La suite du glisser se lit sur le pointeur de la fenetre : le curseur suit meme hors de la piste.
-            g.mby = g.my
-            g.mb0 = g.mtop
+            let most = (all - nv).to_i64()
+            if k == 0u64 {
+                let top = std.num.min(g.mtop, all - nv)
+                let inside = r >= top.to_f32() / all.to_f32() && r <= (top + nv).to_f32() / all.to_f32()
+                if !inside { g.mtop = std.num.clamp((r * all.to_f32() - nv.to_f32() * 0.5 + 0.5).to_i64(), 0i64, most).to_u64() }
+            }
+            if k <= 1u64 {
+                g.mbar = true
+                g.mb0 = std.num.min(g.mtop, all - nv)
+            } else if k == 2u64 {
+                if g.mbar {
+                    let f = d * all.to_f32()
+                    let n = if f < 0.0 { (f - 0.5).to_i64() } else { (f + 0.5).to_i64() }
+                    g.mtop = std.num.clamp(g.mb0.to_i64() + n, 0i64, most).to_u64()
+                }
+            } else {
+                g.mbar = false
+            }
         }
-        Msg.MenuBarUp => { g.mbar = false }
         Msg.MenuRow { d } => {
             let most = (menu_rows(g) - menu_vis(g)).to_i64()
             g.mtop = std.num.clamp(std.num.min(g.mtop.to_i64(), most) + d, 0i64, most).to_u64()
