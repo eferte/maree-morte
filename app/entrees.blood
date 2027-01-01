@@ -26,6 +26,7 @@ namespace zombies
     ScenePrev
     SceneTo { s: u64 }
     Mode { m: u64 }
+    Mission { i: u64 }
     Rot { d: u64 }
     Pan { dx: f32, dy: f32 }
     Sell
@@ -267,7 +268,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         Msg.Launch => { if !g.menu { launch(mut g) } }
         Msg.Scene => { if g.bench && g.phase == PH_BUILD { set_scene(mut g, (g.scene + 1u64) % SCENES) } }
-        Msg.SceneTo { s } => { if g.menu { start_on(mut g, s) } else if !g.bench { } else if g.phase == PH_BUILD { set_scene(mut g, s) } else { say(mut g, "Le décor se change entre deux marées") } }
+        Msg.SceneTo { s } => { if g.menu { if g.mode != MODE_MISSION { start_on(mut g, s) } } else if !g.bench { } else if g.phase == PH_BUILD { set_scene(mut g, s) } else { say(mut g, "Le décor se change entre deux marées") } }
         Msg.Mode { m } => {
             if g.menu && m < MODES {
                 g.mode = m
@@ -275,6 +276,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 preview(mut g)
             }
         }
+        Msg.Mission { i } => { if g.menu || g.phase == PH_WON || g.phase == PH_LOST { start_mission(mut g, i) } }
         Msg.ScenePrev => { if g.phase == PH_BUILD { set_scene(mut g, (g.scene + SCENES - 1u64) % SCENES) } }
         Msg.Speed => { g.speed = if g.speed >= 3.0 { 1.0 } else { g.speed + 1.0 } }
         Msg.Rot { d } => {

@@ -109,7 +109,7 @@ pub fn flow(mut g: Game) {
 
 pub fn preview(mut g: Game) {
     let keep = g.tide
-    g.tide = sc_low(g.sc, g.wave)
+    g.tide = sc_low(g.sc, tide_no(g))
     flow(mut g)
     g.route.clear()
     g.wopen.clear()

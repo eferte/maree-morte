@@ -4,7 +4,9 @@ namespace zombies
 
 pub const MODE_SURVIE: u64 = 0u64
 pub const MODE_STRATEGIE: u64 = 1u64
-pub const MODES: u64 = 2u64
+pub const MODE_MISSION: u64 = 2u64
+pub const MODES: u64 = 3u64
+pub const ARMS_ALL: u64 = 65535u64 // masque : toutes les armes
 
 @derive(Copy) pub struct Scenario {
     cycle: bool = false       // vrai : le coefficient suit le cycle mortes-eaux / vives-eaux ; faux : la mer descend a chaque maree
@@ -12,6 +14,11 @@ pub const MODES: u64 = 2u64
     scene: i64 = -1i64        // terrain impose ; -1 : au choix du joueur
     coins: u64 = START_COINS  // ecus de depart
     hp: i64 = ABBEY_HP        // points de vie du batiment a defendre
+    start: u64 = 0u64         // avance de difficulte : la premiere maree vaut la maree start + 1 d'une partie ordinaire
+    arms: u64 = ARMS_ALL      // armes permises, un bit par arme (voir arms_of)
+    all_arms: bool = false    // vrai : les armes permises sont disponibles des la premiere maree
+    max_towers: u64 = 0u64    // nombre maximal de tours et pieges poses ; 0 : sans limite
+    mission: i64 = -1i64      // numero de la mission (0 = premiere) ; -1 hors du mode Mission
 }
 
 pub fn scenario(mode: u64) -> Scenario {

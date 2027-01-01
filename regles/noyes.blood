@@ -46,7 +46,7 @@ fn spawn(mut g: Game) {
     let wc = ok[g.rng.below(ok.len())]
     let x = (wc % N).to_f32() + 0.5 + g.rng.range_f32(-0.9, 0.9)
     let y = (wc / N).to_f32() + 0.5 + g.rng.range_f32(-0.9, 0.9)
-    let hp = z_hp_at(kind, g.scene, g.wave)
+    let hp = z_hp_at(kind, g.scene, tide_no(g))
     g.zombies.push(Zombie {
         kind, x, y, ox: g.rng.range_f32(-0.3, 0.3), oy: g.rng.range_f32(-0.3, 0.3), hp, maxhp: hp,
         head: std.f32.atan2(28.0 - y, 28.0 - x), anim: g.rng.range_f32(0.0, 1.0), state: Z_EMERGE, t: 1.1,

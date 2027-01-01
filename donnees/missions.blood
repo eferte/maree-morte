@@ -1,0 +1,34 @@
+// missions.blood - les missions du mode Mission : dix marees chacune, un terrain et des conditions imposes.
+// Equilibrage : modifier ici, puis mesurer avec le robot (blood test -k "mesure missions" --release --timeout=6000).
+namespace zombies
+
+pub const MISSIONS: u64 = 15u64
+pub const MISSION_WAVES: u64 = 10u64
+
+// Masque d'armes a partir d'une liste.
+pub fn arms_of(ks: Vec<u64>) -> u64 {
+    let m = 0u64
+    for i in 0..ks.len() { m = m | (1u64 << ks[i]) }
+    m
+}
+
+pub fn mission(i: u64) -> Scenario {
+    let b = Scenario { waves: MISSION_WAVES, mission: i.to_i64(), scene: 0i64 }
+    match i {
+        0u64 => Scenario { scene: 0i64, ..b },
+        1u64 => Scenario { scene: 1i64, max_towers: 10u64, coins: 820u64, arms: arms_of([T_ARBALETE, T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE]), all_arms: true, ..b },
+        2u64 => Scenario { scene: 2i64, arms: arms_of([T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE]), all_arms: true, coins: 760u64, ..b },
+        3u64 => Scenario { scene: 3i64, cycle: true, start: 2u64, coins: 600u64, ..b },
+        4u64 => Scenario { scene: 4i64, arms: arms_of([T_SALIERE, T_CLOCHE, T_HERSE, T_FEU, T_FILET, T_CORNE]), all_arms: true, coins: 800u64, start: 1u64, ..b },
+        5u64 => Scenario { scene: 5i64, max_towers: 6u64, coins: 1100u64, start: 8u64, ..b },
+        6u64 => Scenario { scene: 6i64, arms: arms_of([T_SALIERE, T_CLOCHE, T_FEU, T_POIX]), all_arms: true, coins: 1100u64, start: 9u64, ..b },
+        7u64 => Scenario { scene: 7i64, hp: 5i64, coins: 1000u64, start: 8u64, ..b },
+        8u64 => Scenario { scene: 8i64, arms: arms_of([T_BOMBARDE, T_SALIERE, T_TREBUCHET, T_POIX]), all_arms: true, coins: 1500u64, start: 12u64, ..b },
+        9u64 => Scenario { scene: 0i64, coins: 400u64, start: 10u64, all_arms: true, arms: arms_of([T_ARBALETE, T_BOMBARDE, T_SALIERE, T_CLOCHE, T_PHARE, T_HERSE, T_FEU, T_FILET]), ..b },
+        10u64 => Scenario { scene: 1i64, cycle: true, max_towers: 14u64, coins: 1900u64, start: 12u64, ..b },
+        11u64 => Scenario { scene: 2i64, arms: arms_of([T_ARBALETE, T_PHARE, T_FILET, T_HARPON]), all_arms: true, coins: 2400u64, start: 16u64, ..b },
+        12u64 => Scenario { scene: 3i64, max_towers: 10u64, coins: 3200u64, start: 20u64, all_arms: true, ..b },
+        13u64 => Scenario { scene: 4i64, hp: 10i64, coins: 4200u64, start: 26u64, all_arms: true, ..b },
+        _ => Scenario { scene: 8i64, cycle: true, hp: 10i64, max_towers: 16u64, coins: 5500u64, start: 30u64, all_arms: true, ..b },
+    }
+}

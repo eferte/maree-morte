@@ -1,10 +1,48 @@
 // textes.blood - textes affiches : noms et descriptions des decors, des noyes et des armes. Les chiffres de t_stats sont ecrits a la main : les tenir a jour avec donnees/armes.blood.
 namespace zombies
 
-pub fn mode_name(m: u64) -> str { if m == MODE_STRATEGIE { "Stratégie" } else { "Survie" } }
+pub fn mode_name(m: u64) -> str { if m == MODE_STRATEGIE { "Stratégie" } else if m == MODE_MISSION { "Mission" } else { "Survie" } }
 pub fn mode_help(m: u64) -> str {
+    if m == MODE_MISSION { return "Quinze missions de dix marées. Chacune impose son terrain et ses conditions." }
     if m == MODE_STRATEGIE { "Le coefficient change à chaque marée." }
     else { "La mer descend un peu plus bas à chaque marée. Tiens le plus longtemps possible." }
+}
+
+pub fn mission_name(i: u64) -> str {
+    match i {
+        0u64 => "Premières marées", 1u64 => "Dix bras", 2u64 => "Sans arbalète", 3u64 => "Mortes-eaux, vives-eaux", 4u64 => "La mer pour alliée",
+        5u64 => "Six tours", 6u64 => "Le feu", 7u64 => "Chantier fragile", 8u64 => "Artillerie", 9u64 => "Bourse plate",
+        10u64 => "Grand coefficient", 11u64 => "Un trait, un noyé", 12u64 => "Dix tours", 13u64 => "La horde", _ => "La marée du siècle",
+    }
+}
+
+// Conditions d'une mission, ecrites d'apres son Scenario : une ligne par condition, sans conseil.
+pub fn mission_rules(sc: Scenario) -> Vec<str> {
+    let out: Vec<str> = []
+    out.push("Marées ${sc.start + 1u64} à ${sc.start + sc.waves} · ${sc.coins} écus")
+    if sc.cycle { out.push("Coefficients variables") }
+    if sc.max_towers > 0u64 { out.push("${sc.max_towers} tours et pièges au plus") }
+    if sc.hp != ABBEY_HP { out.push("${sc.hp} points de vie") }
+    if sc.arms != ARMS_ALL {
+        // Quatre noms par ligne : une ligne plus longue deborde de la carte.
+        let s = ""
+        let n = 0u64
+        for k in 0..KINDS {
+            if (sc.arms >> k) & 1u64 == 1u64 {
+                if n == 4u64 {
+                    out.push(s)
+                    s = ""
+                    n = 0u64
+                }
+                s = if s == "" { t_name(k) } else { "${s}, ${t_name(k)}" }
+                n = n + 1u64
+            }
+        }
+        if s != "" { out.push(s) }
+    } else if sc.all_arms {
+        out.push("Toutes les armes")
+    }
+    out
 }
 
 pub fn scene_name(s: u64) -> str {

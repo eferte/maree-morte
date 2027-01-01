@@ -90,6 +90,31 @@ pub fn save_read(b: Vec<u8>) -> (u64, u64) {
     (1u64, 0u64)
 }
 
+// --- Missions ---
+
+pub fn mission_done(g: Game, i: u64) -> bool { (g.done_mask >> i) & 1u64 == 1u64 }
+// Une mission se joue quand la precedente est reussie.
+pub fn mission_open(g: Game, i: u64) -> bool { i < MISSIONS && (g.bench || i == 0u64 || mission_done(g, i - 1u64)) }
+
+// Mission reussie : on la retient, et son terrain s'ouvre pour tous les modes.
+pub fn mission_won(mut g: Game) {
+    let i = g.sc.mission.to_u64()
+    if !mission_done(g, i) {
+        g.done_mask = g.done_mask | (1u64 << i)
+        g.save = true
+    }
+    let _ = open_scene(mut g, g.sc.scene.to_u64())
+}
+
+pub fn start_mission(mut g: Game, i: u64) {
+    if !mission_open(g, i) { return }
+    g.mode = MODE_MISSION
+    g.mission = i
+    set_scene(mut g, mission(i).scene.to_u64())
+    restart(mut g)
+    g.menu = false
+}
+
 pub fn start_on(mut g: Game, s: u64) {
     if !scene_open(g, s) { return }
     set_scene(mut g, s)
@@ -116,7 +141,7 @@ pub fn restart(mut g: Game) {
     g.phase = PH_BUILD
     g.pt = 0.0
     g.wave = 0u64
-    g.sc = scenario(g.mode)
+    g.sc = if g.mode == MODE_MISSION { mission(g.mission) } else { scenario(g.mode) }
     g.coins = g.sc.coins
     g.hp = g.sc.hp
     g.kills = 0u64

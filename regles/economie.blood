@@ -35,6 +35,9 @@ pub fn relic_count(g: Game, cx: u64, cy: u64, reach: f32) -> u64 {
     n
 }
 
-pub fn level(g: Game) -> u64 { g.wave / 10u64 + 1u64 }
-pub fn unlocked(g: Game, k: u64) -> bool { g.bench || g.wave >= t_unlock(k) }
+// Rang de la maree sur la courbe de difficulte : une mission peut commencer en avance (g.sc.start).
+pub fn tide_no(g: Game) -> u64 { g.wave + g.sc.start }
+pub fn level(g: Game) -> u64 { tide_no(g) / 10u64 + 1u64 }
+pub fn arm_allowed(g: Game, k: u64) -> bool { (g.sc.arms >> k) & 1u64 == 1u64 }
+pub fn unlocked(g: Game, k: u64) -> bool { g.bench || (arm_allowed(g, k) && (g.sc.all_arms || tide_no(g) >= t_unlock(k))) }
 pub fn t_mult(g: Game) -> f32 { 1.0 + LEVEL_DMG * (level(g) - 1u64).to_f32() }

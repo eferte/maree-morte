@@ -20,6 +20,7 @@ fn list_vis(g: Game) -> u64 {
 
 fn next_text(g: Game) -> str {
     if g.bench { return "Banc d'essai : toutes les armes, écus illimités. Décors en haut de l'écran" }
+    if g.sc.mission >= 0i64 { return "Mission ${g.sc.mission + 1i64} : ${mission_name(g.sc.mission.to_u64())}" }
     let nk = g.wave / 5u64 + 4u64
     let left = 5u64 - g.wave % 5u64
     let lvl = 10u64 - g.wave % 10u64
@@ -128,11 +129,11 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         v.row("c${k}", ui.Box { gap: 10.0, align: .Center, h: .Fixed(CARD - 6.0), pad: ui.Insets.xy(8.0, 0.0), style: st }) { mut v =>
                             v.on_click(Msg.Pick { k: k.to_i64() })
                             v.row("th", ui.Box { w: .Fixed(THUMB), h: .Fixed(THUMB), style: if locked { well_off } else { well } }) { mut v =>
-                                if k < g.thumbs.len() { v.tris(g.thumbs[k].view_of()) }
+                                if k < g.thumbs.len() && !g.menu { v.tris(g.thumbs[k].view_of()) }
                             }
                             v.col("tx", ui.Box { gap: 3.0 }) { mut v =>
                                 v.text("n", t_name(k), if locked || poor { name_off } else { name })
-                                v.text("r", if locked { "Marée ${t_unlock(k) + 1u64}" } else { t_role(k) }, if locked { small_off } else { small })
+                                v.text("r", if !arm_allowed(g, k) && !g.bench { "Interdite dans cette mission" } else if locked { "Marée ${t_unlock(k) + 1u64}" } else { t_role(k) }, if locked { small_off } else { small })
                             }
                             v.row("p", ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
                                 v.text("l", "${price(g, k)}", if locked || poor { lab_off } else { gold })
@@ -198,14 +199,14 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                 v.col("topcol", ui.Box { gap: 8.0, align: .Start }) { mut v =>
                     v.row("top", ui.Box { w: .Hug, gap: 22.0, align: .Center, style: panel }) { mut v =>
                         v.text("hp", "${goal_name(g.scene)} ${g.hp}/${g.sc.hp}", txt)
-                        v.text("wave", "Marée ${g.wave + 1u64} · coefficient ${sc_coef(g.sc, g.wave)}", txt)
+                        v.text("wave", if g.sc.waves > 0u64 { "Marée ${std.num.min(g.wave + 1u64, g.sc.waves)}/${g.sc.waves} · coef. ${sc_coef(g.sc, tide_no(g))}" } else { "Marée ${g.wave + 1u64} · coefficient ${sc_coef(g.sc, tide_no(g))}" }, txt)
                         v.text("tide", "Mer ${(g.tide * 10.0).to_u64() / 10u64},${(g.tide * 10.0).to_u64() % 10u64} m", txt)
                         v.text("zz", "Noyés ${g.zombies.len()} (+${g.queue.len()})", txt)
                         v.text("phase", phase_text(g), txt)
                     }
                     if g.sc.cycle && !ended {
                         v.row("next", ui.Box { w: .Hug, style: panel }) { mut v =>
-                            v.text("n", "Coefficients à venir : ${sc_coef(g.sc, g.wave + 1u64)} · ${sc_coef(g.sc, g.wave + 2u64)} · ${sc_coef(g.sc, g.wave + 3u64)}", small)
+                            v.text("n", "Coefficients à venir : ${sc_coef(g.sc, tide_no(g) + 1u64)} · ${sc_coef(g.sc, tide_no(g) + 2u64)} · ${sc_coef(g.sc, tide_no(g) + 3u64)}", small)
                         }
                     }
                     if g.bench {
@@ -229,11 +230,17 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         }
                     }
                     if ended && !g.menu {
+                        let won = g.phase == PH_WON
+                        let mi = g.sc.mission
                         v.col("end", ui.Box { w: .Hug, gap: 10.0, style: panel }) { mut v =>
-                            v.text("t", if g.phase == PH_WON { "Victoire ! Les marées sont repoussées." } else { "Les noyés ont pris l'abbaye." }, big)
+                            v.text("t", if mi >= 0i64 && won { "Mission réussie !" } else if mi >= 0i64 { "Mission échouée." } else if won { "Victoire ! Les marées sont repoussées." } else { "Les noyés ont pris l'abbaye." }, big)
                             v.text("w", "Marées repoussées : ${g.wave} · niveau ${level(g)}", gold)
                             v.text("s", "Abattus ${g.kills} · emportés par la mer ${g.drowned}", txt)
-                            v.button_styled("again", "Rejouer", go, Msg.Restart)
+                            v.row("b", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                                if mi >= 0i64 && won && mi.to_u64() + 1u64 < MISSIONS { v.button_styled("next", "Mission suivante", go, Msg.Mission { i: mi.to_u64() + 1u64 }) }
+                                if mi >= 0i64 && !won { v.button_styled("retry", "Recommencer", go, Msg.Mission { i: mi.to_u64() }) }
+                                v.button_styled("again", if mi >= 0i64 { "Menu" } else { "Rejouer" }, if mi >= 0i64 { btn } else { go }, Msg.Restart)
+                            }
                         }
                     }
                 }
@@ -306,13 +313,32 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
         if g.menu {
             v.col("veil", ui.Box { h: .Fill, align: .Center, justify: .Center, style: veil }) { mut v =>
                 v.col("menu", ui.Box { w: .Hug, gap: 12.0, align: .Center, style: sheet }) { mut v =>
-                    v.text("t", "Choisis ton mode et ton terrain", big)
+                    v.text("t", if g.mode == MODE_MISSION { "Choisis ta mission" } else { "Choisis ton mode et ton terrain" }, big)
                     v.row("modes", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
                         for m in 0..MODES { v.button_styled("m${m}", mode_name(m), if m == g.mode { go } else { btn }, Msg.Mode { m }) }
                     }
                     v.text("mh", mode_help(g.mode), gold)
-                    v.text("st", "Un nouveau terrain s'ouvre chaque fois que tu repousses ${SCENE_LEN} marées dans une partie.", small)
-                    for r in 0..((SCENES + 2u64) / 3u64) {
+                    if g.mode == MODE_MISSION {
+                        for r in 0..((MISSIONS + 2u64) / 3u64) {
+                            v.row("mr${r}", ui.Box { w: .Hug, gap: 10.0 }) { mut v =>
+                                for q in 0..std.num.min(3u64, MISSIONS - r * 3u64) {
+                                    let i = r * 3u64 + q
+                                    let open = mission_open(g, i)
+                                    let done = mission_done(g, i)
+                                    let sc = mission(i)
+                                    v.col("mc${i}", ui.Box { w: .Fixed(300.0), gap: 2.0, pad: ui.Insets.all(8.0), style: if !open { card_off } else if done { scard } else { scard_on } }) { mut v =>
+                                        if open { v.on_click(Msg.Mission { i }) }
+                                        v.text("n", "${i + 1u64} · ${mission_name(i)}${if done { "  ✓" } else { "" }}", if open { name } else { name_off })
+                                        v.text("s", scene_name(sc.scene.to_u64()), if open { gold } else { small_off })
+                                        let rules = mission_rules(sc)
+                                        for l in 0..rules.len() { v.text("l${l}", rules[l], if open { small } else { small_off }) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if g.mode != MODE_MISSION { v.text("st", "Un nouveau terrain s'ouvre chaque fois que tu repousses ${SCENE_LEN} marées dans une partie, ou que tu réussis sa mission.", small) }
+                    for r in 0..(if g.mode == MODE_MISSION { 0u64 } else { (SCENES + 2u64) / 3u64 }) {
                         v.row("r${r}", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
                             for q in 0..std.num.min(3u64, SCENES - r * 3u64) {
                                 let s = r * 3u64 + q

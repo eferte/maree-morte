@@ -305,16 +305,37 @@ fn bot_cands(mut g: Game, b: BotRoutes) -> Vec<u64> {
             if ok.len() > 0u64 { out.push(T_ARBALETE * 10000u64 + ok[(q * ok.len() / 3u64 + g.towers.len()) % ok.len()]) }
         }
     }
-    let low: [u64; 3] = [T_CLOCHE, T_HERSE, T_FILET]
-    for j in 0..3u64 {
-        let k = low[j]
-        if unlocked(g, k) && g.coins >= price(g, k) {
-            let ok: Vec<u64> = []
-            for i in 0..on.len() { if can_build(g, k, on[i]) { ok.push(on[i]) } }
-            for q in 0..2u64 {
-                if ok.len() > 0u64 { out.push(k * 10000u64 + ok[(q * ok.len() / 2u64 + g.towers.len() * 2u64) % ok.len()]) }
+    // Pieges : herses et filets sur les dernieres cases libres de chaque trajet (tous les noyes y passent),
+    // cloches a mi-trajet.
+    let ends: Vec<u64> = []
+    let mids: Vec<u64> = []
+    let from = 0u64
+    for i in 0..(g.route.len() + 1u64) {
+        if i == g.route.len() || (i > 0u64 && g.wrecks.contains(g.route[i])) {
+            if i > from {
+                let n = 0u64
+                let q = i
+                while q > from && n < 3u64 {
+                    q = q - 1u64
+                    if can_build(g, T_HERSE, g.route[q]) && !ends.contains(g.route[q]) {
+                        ends.push(g.route[q])
+                        n = n + 1u64
+                    }
+                }
+                let m = g.route[(from + i) / 2u64]
+                if can_build(g, T_CLOCHE, m) && !mids.contains(m) { mids.push(m) }
             }
+            from = i
         }
+    }
+    let turn = g.towers.len()
+    for q in 0..std.num.min(6u64, ends.len()) {
+        let c = ends[(q + turn) % ends.len()]
+        if unlocked(g, T_HERSE) && g.coins >= price(g, T_HERSE) { out.push(T_HERSE * 10000u64 + c) }
+        if q < 2u64 && unlocked(g, T_FILET) && g.coins >= price(g, T_FILET) { out.push(T_FILET * 10000u64 + c) }
+    }
+    for q in 0..std.num.min(2u64, mids.len()) {
+        if unlocked(g, T_CLOCHE) && g.coins >= price(g, T_CLOCHE) { out.push(T_CLOCHE * 10000u64 + mids[(q + turn) % mids.len()]) }
     }
     out
 }
@@ -426,6 +447,52 @@ test "mesure robot" {
                 log.push(10u8)
                 let w = bot3_play(mut g, 20u64, mut log)
                 assert w >= 1u64
+            }
+        }
+    }
+}
+
+// Mesure longue : blood test -k "mesure missions" --release --timeout=6000
+// Le fichier build/robot.in choisit les missions a mesurer : une lettre par mission, a = la premiere (ex. "bcd").
+// Absent ou vide : toutes. Une majuscule ajoute une partie du robot 2, qui empile sans simuler.
+// Journal dans build/robot.log : "99 mission tirage" avant une partie du robot 3, "98 mission tirage" avant
+// une partie du robot 2, puis une ligne par maree.
+@tag("mesure")
+test "mesure missions" {
+    provide { std.sys.Host } {
+        let log: Vec<u8> = []
+        let maps: Vec<Vec<u8>> = []
+        maps.push(read_file("carte.bin"))
+        for s in 1..SCENES { maps.push(read_file("carte${s}.bin")) }
+        let pick: Vec<u8> = try { std.sys.Fs.read("build/robot.in")? } catch { std.sys.IoError => [] }
+        let todo: Vec<u64> = []
+        for j in 0..pick.len() {
+            let c = pick[j].to_u64()
+            if c >= 97u64 && c < 97u64 + MISSIONS { todo.push(c - 97u64) }
+            if c >= 65u64 && c < 65u64 + MISSIONS { todo.push(100u64 + c - 65u64) }
+        }
+        if todo.len() == 0u64 { for i in 0..MISSIONS { todo.push(100u64 + i) } }
+        for j in 0..todo.len() {
+            let i = todo[j] % 100u64
+            let runs = if todo[j] >= 100u64 { 3u64 } else { 2u64 }
+            for run in 0..runs {
+                let seed = 5u64 + run
+                let g = Game { rng: std.rand.seeded(seed), bench: false }
+                g.maps = maps.clone()
+                let mb = g.maps[0u64].clone()
+                g.loaded = load_map(mut g, mb)
+                g.done_mask = 65535u64
+                start_mission(mut g, i)
+                log_num(mut log, if run == 2u64 { 98u64 } else { 99u64 })
+                log_num(mut log, i)
+                log_num(mut log, seed)
+                log.push(10u8)
+                if run == 2u64 {
+                    let _ = bot2_play(mut g, MISSION_WAVES)
+                    log_line(mut log, g)
+                } else {
+                    let _ = bot3_play(mut g, MISSION_WAVES, mut log)
+                }
             }
         }
     }

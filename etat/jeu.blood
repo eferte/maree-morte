@@ -96,6 +96,7 @@ pub struct Game {
     menu: bool = false
     mode: u64 = 0u64   // mode choisi au menu (MODE_*) ; restart en tire g.sc
     sc: Scenario = Scenario {}   // regles de la partie en cours
+    mission: u64 = 0u64   // mission choisie au menu
     save: bool = false
     cox: f32 = 16.0
     coy: f32 = 16.0

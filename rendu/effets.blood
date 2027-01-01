@@ -177,7 +177,7 @@ fn gauge(mut g: Game) {
         diamond(mut g.out, x + 31.0, cy, 3.5, 3.5, c)
     }
     if g.phase != PH_WON && g.phase != PH_LOST {
-        let ly = y0 + hgt * (1.0 - sc_low(g.sc, g.wave) / top)
+        let ly = y0 + hgt * (1.0 - sc_low(g.sc, tide_no(g)) / top)
         rect(mut g.out, x - 6.0, ly - 1.0, 20.0, 2.0, rgba(1.0, 0.75, 0.2, 1.0))
         tri1(mut g.out, x - 8.0, ly - 5.0, x - 2.0, ly, x - 8.0, ly + 5.0, rgba(1.0, 0.75, 0.2, 1.0))
     }
