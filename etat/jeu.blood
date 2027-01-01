@@ -141,6 +141,11 @@ pub struct Game {
     snd_voice: Vec<u64> = []
     lost_snd: bool = false
     ltop: u64 = 0u64
+    mbar: bool = false    // la barre du menu est saisie
+    mby: f32 = 0.0        // ordonnee du pointeur et rangee du haut a la saisie
+    mb0: u64 = 0u64
+    mtop: u64 = 0u64   // premiere rangee visible du menu, quand la fenetre est trop basse pour toutes
+    macc: f32 = 0.0
     lacc: f32 = 0.0       // defilement fin de la liste pas encore converti en armes
     bar: bool = false     // la barre de la liste est saisie
     thumbs: Vec<Vec<ui.engine.TriInst>> = []

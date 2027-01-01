@@ -18,6 +18,14 @@ fn list_vis(g: Game) -> u64 {
     std.num.clamp((room / CARD).to_u64(), 2u64, KINDS)
 }
 
+// Rangees du menu (terrains ou missions) : nombre total, et nombre que la hauteur de la fenetre laisse voir.
+pub fn menu_rows(g: Game) -> u64 { if g.mode == MODE_MISSION { (MISSIONS + 2u64) / 3u64 } else { (SCENES + 3u64) / 4u64 } }
+pub fn menu_rowh(g: Game) -> f32 { if g.mode == MODE_MISSION { 124.0 } else { 194.0 } }
+pub fn menu_vis(g: Game) -> u64 {
+    let rowh = menu_rowh(g)
+    std.num.clamp(((g.h - 190.0) / rowh).to_u64(), 1u64, menu_rows(g))
+}
+
 fn next_text(g: Game) -> str {
     if g.bench { return "Banc d'essai : toutes les armes, écus illimités. Décors en haut de l'écran" }
     if g.sc.mission >= 0i64 { return "Mission ${g.sc.mission + 1i64} : ${mission_name(g.sc.mission.to_u64())}" }
@@ -318,47 +326,70 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         for m in 0..MODES { v.button_styled("m${m}", mode_name(m), if m == g.mode { go } else { btn }, Msg.Mode { m }) }
                     }
                     v.text("mh", mode_help(g.mode), gold)
-                    if g.mode == MODE_MISSION {
-                        for r in 0..((MISSIONS + 2u64) / 3u64) {
-                            v.row("mr${r}", ui.Box { w: .Hug, gap: 10.0 }) { mut v =>
-                                for q in 0..std.num.min(3u64, MISSIONS - r * 3u64) {
-                                    let i = r * 3u64 + q
-                                    let open = mission_open(g, i)
-                                    let done = mission_done(g, i)
-                                    let sc = mission(i)
-                                    v.col("mc${i}", ui.Box { w: .Fixed(300.0), gap: 2.0, pad: ui.Insets.all(8.0), style: if !open { card_off } else if done { scard } else { scard_on } }) { mut v =>
-                                        if open { v.on_click(Msg.Mission { i }) }
-                                        v.text("n", "${i + 1u64} · ${mission_name(i)}${if done { "  ✓" } else { "" }}", if open { name } else { name_off })
-                                        v.text("s", scene_name(sc.scene.to_u64()), if open { gold } else { small_off })
-                                        let rules = mission_rules(sc)
-                                        for l in 0..rules.len() { v.text("l${l}", rules[l], if open { small } else { small_off }) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if g.mode != MODE_MISSION { v.text("st", "Un nouveau terrain s'ouvre chaque fois que tu repousses ${SCENE_LEN} marées dans une partie, ou que tu réussis sa mission.", small) }
-                    for r in 0..(if g.mode == MODE_MISSION { 0u64 } else { (SCENES + 3u64) / 4u64 }) {
-                        v.row("r${r}", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
-                            for q in 0..std.num.min(4u64, SCENES - r * 4u64) {
-                                let s = r * 4u64 + q
-                                let open = scene_open(g, s)
-                                v.col("c${s}", ui.Box { w: .Fixed(SCW + 16.0), gap: 4.0, align: .Center, pad: ui.Insets.all(8.0), style: if !open { card_off } else if s == g.scene { scard_on } else { scard } }) { mut v =>
-                                    if open { v.on_click(Msg.SceneTo { s }) }
-                                    v.stack("th", ui.Box { w: .Fixed(SCW), h: .Fixed(SCH), style: if open { sea } else { sea_off } }) { mut v =>
-                                        if open && g.treeok && s < g.sthumbs.len() { v.tris(g.sthumbs[s].view_of()) }
-                                        if !open {
-                                            v.col("lk", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 4.0 }) { mut v =>
-                                                v.text("q", "?", lockq)
-                                                v.text("l", "Marée ${s * SCENE_LEN}", small_off)
-                                            }
-                                        }
-                                    }
-                                    v.text("n", if open { scene_name(s) } else { "Terrain verrouillé" }, if open { name } else { name_off })
-                                    v.text("g", if open { "À défendre : ${goal_name(s)}" } else { "Repousse ${s * SCENE_LEN} marées" }, if open { small } else { small_off })
-                                }
-                            }
-                        }
+                    let mvis = menu_vis(g)
+                    let mall = menu_rows(g)
+                    let mtop = std.num.min(g.mtop, mall - mvis)
+                    let rowh: f32 = if g.mode == MODE_MISSION { 124.0 } else { 194.0 }
+                    let mtrk = mvis.to_f32() * rowh - 12.0
+                    let mth = mtrk * mvis.to_f32() / mall.to_f32()
+                    let mbefore = mtrk * mtop.to_f32() / mall.to_f32()
+                    v.row("mbody", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+                      v.col("mrows", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
+                      if g.mode == MODE_MISSION {
+                          for r in mtop..(mtop + mvis) {
+                              v.row("mr${r}", ui.Box { w: .Hug, gap: 10.0 }) { mut v =>
+                                  for q in 0..std.num.min(3u64, MISSIONS - r * 3u64) {
+                                      let i = r * 3u64 + q
+                                      let open = mission_open(g, i)
+                                      let done = mission_done(g, i)
+                                      let sc = mission(i)
+                                      v.col("mc${i}", ui.Box { w: .Fixed(300.0), gap: 2.0, pad: ui.Insets.all(8.0), style: if !open { card_off } else if done { scard } else { scard_on } }) { mut v =>
+                                          if open { v.on_click(Msg.Mission { i }) }
+                                          v.text("n", "${i + 1u64} · ${mission_name(i)}${if done { "  ✓" } else { "" }}", if open { name } else { name_off })
+                                          v.text("s", scene_name(sc.scene.to_u64()), if open { gold } else { small_off })
+                                          let rules = mission_rules(sc)
+                                          for l in 0..rules.len() { v.text("l${l}", rules[l], if open { small } else { small_off }) }
+                                      }
+                                  }
+                              }
+                          }
+                      }
+                      for r in (if g.mode == MODE_MISSION { 0u64 } else { mtop })..(if g.mode == MODE_MISSION { 0u64 } else { mtop + mvis }) {
+                          v.row("r${r}", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+                              for q in 0..std.num.min(4u64, SCENES - r * 4u64) {
+                                  let s = r * 4u64 + q
+                                  let open = scene_open(g, s)
+                                  v.col("c${s}", ui.Box { w: .Fixed(SCW + 16.0), gap: 4.0, align: .Center, pad: ui.Insets.all(8.0), style: if !open { card_off } else if s == g.scene { scard_on } else { scard } }) { mut v =>
+                                      if open { v.on_click(Msg.SceneTo { s }) }
+                                      v.stack("th", ui.Box { w: .Fixed(SCW), h: .Fixed(SCH), style: if open { sea } else { sea_off } }) { mut v =>
+                                          if open && g.treeok && s < g.sthumbs.len() { v.tris(g.sthumbs[s].view_of()) }
+                                          if !open {
+                                              v.col("lk", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 4.0 }) { mut v =>
+                                                  v.text("q", "?", lockq)
+                                                  v.text("l", "Marée ${s * SCENE_LEN}", small_off)
+                                              }
+                                          }
+                                      }
+                                      v.text("n", if open { scene_name(s) } else { "Terrain verrouillé" }, if open { name } else { name_off })
+                                      v.text("g", if open { "À défendre : ${goal_name(s)}" } else { "Repousse ${s * SCENE_LEN} marées" }, if open { small } else { small_off })
+                                  }
+                              }
+                          }
+                      }
+                      }
+                      if mvis < mall {
+                          v.col("mtrack", ui.Box { w: .Fixed(16.0), h: .Fixed(mtrk), style: trk }) { mut v =>
+                              v.row("up", ui.Box { h: .Fixed(mbefore) }, |mut _v| {})
+                              v.row("th", ui.Box { h: .Fixed(mth), style: trk_th }, |mut _v| {})
+                              v.row("dn", ui.Box { h: .Fixed(std.f32.max(0.0, mtrk - mbefore - mth)) }, |mut _v| {})
+                              v.on_input { move e =>
+                                  match e.kind {
+                                      ui.InputKind.Down { button, clicks } => if button == ui.Button.Left { ui.Reply<Msg>.Send(Msg.MenuBar { y: e.y, h: e.rect.h }) } else { ui.Reply<Msg>.Pass },
+                                      _ => ui.Reply<Msg>.Pass,
+                                  }
+                              }
+                          }
+                      }
                     }
                 }
             }

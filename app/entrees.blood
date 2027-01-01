@@ -14,6 +14,9 @@ namespace zombies
     Wheel { d: f32, precise: bool }
     List { d: i64 }
     ListWheel { d: f32, precise: bool }
+    MenuRow { d: i64 }
+    MenuBar { y: f32, h: f32 }
+    MenuBarUp
     Bar { y: f32, h: f32 }
     BarUp
     Music
@@ -118,6 +121,14 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             cmds.after(std.time.millis(2), Msg.Tick)
         }
         Msg.Mouse { x, y, w, h } => {
+            if g.mbar {
+                let nv = menu_vis(g)
+                let all = menu_rows(g)
+                let pas = (nv.to_f32() * menu_rowh(g) - 12.0) / all.to_f32()
+                let d = (y - g.mby) / pas
+                let n = if d < 0.0 { (d - 0.5).to_i64() } else { (d + 0.5).to_i64() }
+                g.mtop = std.num.clamp(g.mb0.to_i64() + n, 0i64, (all - nv).to_i64()).to_u64()
+            }
             if g.press {
                 let dx = x - g.lastx
                 let dy = y - g.lasty
@@ -188,6 +199,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             g.drag = false
         }
         Msg.LUp => {
+            g.mbar = false
             let click = g.press && !g.moved
             g.press = false
             if click { cmds.after(std.time.millis(0), Msg.Click { x: g.mx, y: g.my, w: g.w, h: g.h }) }
@@ -245,7 +257,40 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             g.ltop = std.num.clamp((f * KINDS.to_f32() + 0.5).to_i64(), 0i64, most.to_i64()).to_u64()
         }
         Msg.BarUp => { g.bar = false }
+        Msg.MenuBar { y, h } => {
+            // Comme la barre de l'arsenal : le curseur se centre sous le pointeur.
+            g.mbar = true
+            let nv = menu_vis(g)
+            let all = menu_rows(g)
+            let haut = std.f32.max(h, 1.0)
+            let f = (y - haut * nv.to_f32() / all.to_f32() * 0.5) / haut
+            g.mtop = std.num.clamp((f * all.to_f32() + 0.5).to_i64(), 0i64, (all - nv).to_i64()).to_u64()
+            // La suite du glisser se lit sur le pointeur de la fenetre : le curseur suit meme hors de la piste.
+            g.mby = g.my
+            g.mb0 = g.mtop
+        }
+        Msg.MenuBarUp => { g.mbar = false }
+        Msg.MenuRow { d } => {
+            let most = (menu_rows(g) - menu_vis(g)).to_i64()
+            g.mtop = std.num.clamp(std.num.min(g.mtop.to_i64(), most) + d, 0i64, most).to_u64()
+        }
         Msg.Wheel { d, precise } => {
+            if g.menu {
+                // Menu ouvert : la molette fait defiler ses rangees au lieu de zoomer la carte.
+                let n = 0i64
+                if precise {
+                    g.macc = g.macc + d
+                    n = (g.macc / 60.0).to_i64()
+                    g.macc = g.macc - n.to_f32() * 60.0
+                } else if d < 0.0 {
+                    n = -1i64
+                } else if d > 0.0 {
+                    n = 1i64
+                }
+                let most = (menu_rows(g) - menu_vis(g)).to_i64()
+                g.mtop = std.num.clamp(std.num.min(g.mtop.to_i64(), most) + n, 0i64, most).to_u64()
+                return
+            }
             // Molette : un cran = un pas de 12 %. Trackpad (défilement fin, pincement) : zoom proportionnel
             // au geste, 40 points valant un cran. Un déplacement nul ne change rien.
             zoomer(mut g, d, precise)
@@ -272,6 +317,7 @@ fn on(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Mode { m } => {
             if g.menu && m < MODES {
                 g.mode = m
+                g.mtop = 0u64
                 g.sc = scenario(m)
                 preview(mut g)
             }
