@@ -47,6 +47,8 @@ uint32_t mciSendStringA(const char *cmd, char *ret, uint32_t n, uint64_t h) {
         NSArray<NSString *> *w = words(cmd);
         if (w.count < 2u) return 1u;
         NSString *verb = w[0];
+        // Question du jeu : « systeme mac » ne réussit avec ce code que sur Mac (winmm n'y répond pas ainsi).
+        if ([verb isEqualToString:@"systeme"]) return 7777u;
         NSMutableDictionary<NSString *, AVAudioPlayer *> *all = players();
         @synchronized(all) {
             if ([verb isEqualToString:@"open"]) {

@@ -11,6 +11,7 @@ pub fn main() -> u8 {
 
 pub fn start(bench: bool) -> u8 needs { std.sys.Fs, ui.WindowHost, Mci, Sol } {
     let g = Game { rng: std.rand.seeded(20261229u64), bench, coins: if bench { 99999u64 } else { START_COINS } }
+    g.mac = mci("systeme mac") == 7777u32
     let names = mesh_names()
     {
         if read_at("", "carte.bin").len() == 0u64 { g.root = "../" }

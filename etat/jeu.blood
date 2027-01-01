@@ -180,6 +180,7 @@ pub struct Game {
     sel: i64 = -1i64
     started: bool = false
     last_ns: u64 = 0u64
+    mac: bool = false     // vrai sur Mac : les boutons de la fenetre recouvrent le coin haut gauche
     web: bool = false     // vrai dans le navigateur : la page peint la scene et garde la progression
     now_ns: u64 = 0u64   // horloge posee par l'hote avant chaque message
     dt: f32 = 0.016       // duree de la derniere image, pour le son

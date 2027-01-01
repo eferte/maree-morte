@@ -112,6 +112,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
         v.row("lay", ui.Box { h: .Fill }) { mut v =>
             v.col("side", ui.Box { w: .Fixed(SIDE), h: .Fill, gap: 10.0, pad: ui.Insets.all(12.0), style: side }) { mut v =>
                 v.row("purse", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    if g.mac { v.row("feux", ui.Box { w: .Fixed(58.0), h: .Fixed(1.0) }, |mut _v| {}) }
                     coin(mut v, "pc", g.time, 26.0, false)
                     v.text("n", "${g.coins}", purse)
                     v.row("sp", ui.Box { h: .Fixed(1.0) }, |mut _v| {})
