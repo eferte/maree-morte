@@ -113,7 +113,7 @@ pub fn ring_bell(mut g: Game, i: u64) {
     }
     let bx = t.cx.to_f32() + 0.5
     let by = t.cy.to_f32() + 0.5
-    let rad = t_reach(t)
+    let rad = t_reach(g, t)
     g.towers[i].cd = t_act_cd(T_CLOCHE) * (1.0 - 0.2 * t.lvl.to_f32())
     sfx(mut g, 4u64)
     g.towers[i].anim = 1.6

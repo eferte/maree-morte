@@ -4,14 +4,14 @@ namespace zombies
 fn lit(g: Game, i: u64) -> bool {
     let t = g.towers[i]
     if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() && g.sel.to_u64() != i {
-        if t_boosted(t.kind) && relic_near(g.towers[g.sel.to_u64()], t.cx, t.cy) { return true }
+        if t_boosted(t.kind) && relic_near(g, g.towers[g.sel.to_u64()], t.cx, t.cy) { return true }
     }
     if g.pick < 0i64 || !g.hov || !can_build(g, g.pick.to_u64(), g.hy * N + g.hx) { return false }
     let k = g.pick.to_u64()
     if k == T_RELIQUAIRE {
-        t_boosted(t.kind) && std.f32.hypot(t.cx.to_f32() - g.hx.to_f32(), t.cy.to_f32() - g.hy.to_f32()) < t_range(k)
+        t_boosted(t.kind) && std.f32.hypot(t.cx.to_f32() - g.hx.to_f32(), t.cy.to_f32() - g.hy.to_f32()) < k_range(g, k)
     } else {
-        t_boosted(k) && relic_near(t, g.hx, g.hy)
+        t_boosted(k) && relic_near(g, t, g.hx, g.hy)
     }
 }
 

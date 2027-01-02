@@ -1,7 +1,9 @@
 // economie.blood - economie : prix, ameliorations, reliquaires, niveaux, deblocages.
 namespace zombies
 
-pub fn t_reach(t: Tower) -> f32 { t_reach_at(t.kind, t.lvl) }
+pub fn reach_at(g: Game, k: u64, lvl: u64) -> f32 { sc_range(g.sc, t_reach_at(k, lvl)) }
+pub fn t_reach(g: Game, t: Tower) -> f32 { reach_at(g, t.kind, t.lvl) }
+pub fn k_range(g: Game, k: u64) -> f32 { reach_at(g, k, 0u64) }
 pub fn t_up(t: Tower) -> f32 { (1.0 + UP_DMG * t.lvl.to_f32()) * t_tier(t.kind) }
 pub fn up_cost(t: Tower) -> u64 { t_cost(t.kind) * (3u64 + 3u64 * t.lvl) / 4u64 }
 
@@ -14,16 +16,42 @@ pub fn t_paid(t: Tower) -> u64 {
 pub fn surcharge(g: Game) -> u64 { if g.towers.len() > SURCHARGE_FREE { SURCHARGE_PCT * (g.towers.len() - SURCHARGE_FREE) } else { 0u64 } }
 pub fn price(g: Game, k: u64) -> u64 { t_cost(k) * (100u64 + surcharge(g)) / 100u64 }
 
-pub fn relic_near(o: Tower, cx: u64, cy: u64) -> bool {
-    o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - cx.to_f32(), o.cy.to_f32() - cy.to_f32()) < t_reach(o)
+pub fn relic_near(g: Game, o: Tower, cx: u64, cy: u64) -> bool {
+    o.kind == T_RELIQUAIRE && std.f32.hypot(o.cx.to_f32() - cx.to_f32(), o.cy.to_f32() - cy.to_f32()) < t_reach(g, o)
+}
+
+// Multiplicateur des reliquaires voisins : ils se cumulent, sauf en garnison ou seul le meilleur compte.
+pub fn relic_mult(g: Game, cx: u64, cy: u64) -> f32 {
+    let m: f32 = 1.0
+    for i in 0..g.towers.len() {
+        if relic_near(g, g.towers[i], cx, cy) {
+            let b = RELIC_BOOST + RELIC_BOOST_UP * g.towers[i].lvl.to_f32()
+            m = if g.sc.garnison { std.f32.max(m, b) } else { m * b }
+        }
+    }
+    std.f32.min(m, RELIC_CAP)
+}
+
+// Garnison : perte de degats, en %, d'une tour posee en (cx, cy) a cause des tours trop proches. Les pieges ne comptent pas.
+pub fn crowd_pct(g: Game, cx: u64, cy: u64) -> u64 {
+    if !g.sc.garnison { return 0u64 }
+    let n = crowd_n(g, cx, cy)
+    if n > CROWD_FREE { std.num.min(CROWD_PCT * (n - CROWD_FREE), CROWD_MAX) } else { 0u64 }
+}
+
+// Tours (hors pieges) a moins de CROWD_RAD cases de (cx, cy), la case elle-meme exclue.
+pub fn crowd_n(g: Game, cx: u64, cy: u64) -> u64 {
+    let n = 0u64
+    for i in 0..g.towers.len() {
+        let o = g.towers[i]
+        if t_low(o.kind) || (o.cx == cx && o.cy == cy) { continue }
+        if std.f32.hypot(o.cx.to_f32() - cx.to_f32(), o.cy.to_f32() - cy.to_f32()) < CROWD_RAD { n = n + 1u64 }
+    }
+    n
 }
 
 pub fn relic_pct(g: Game, cx: u64, cy: u64) -> u64 {
-    let m: f32 = 1.0
-    for i in 0..g.towers.len() {
-        if relic_near(g.towers[i], cx, cy) { m = m * (RELIC_BOOST + RELIC_BOOST_UP * g.towers[i].lvl.to_f32()) }
-    }
-    (std.f32.min(m, RELIC_CAP) * 100.0 + 0.5).to_u64() - 100u64
+    (relic_mult(g, cx, cy) * 100.0 + 0.5).to_u64() - 100u64
 }
 
 pub fn relic_count(g: Game, cx: u64, cy: u64, reach: f32) -> u64 {

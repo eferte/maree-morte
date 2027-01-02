@@ -18,12 +18,26 @@ pub const ARMS_ALL: u64 = 65535u64 // masque : toutes les armes
     arms: u64 = ARMS_ALL      // armes permises, un bit par arme (voir arms_of)
     all_arms: bool = false    // vrai : les armes permises sont disponibles des la premiere maree
     max_towers: u64 = 0u64    // nombre maximal de tours et pieges poses ; 0 : sans limite
+    garnison: bool = false    // vrai : regles de garnison (tours serrees affaiblies, longues portees raccourcies, un seul reliquaire, noyade double)
     mission: i64 = -1i64      // numero de la mission (0 = premiere) ; -1 hors du mode Mission
 }
 
 pub fn scenario(mode: u64) -> Scenario {
-    if mode == MODE_STRATEGIE { Scenario { cycle: true } } else { Scenario {} }
+    if mode == MODE_STRATEGIE { Scenario { cycle: true, garnison: true } } else { Scenario {} }
 }
+
+// Garnison : une portee au-dela de GARNISON_LONG cases perd un quart.
+pub const GARNISON_LONG: f32 = 8.0
+pub const GARNISON_RANGE: f32 = 0.75
+// Garnison : au-dela de CROWD_FREE tours voisines (a moins de CROWD_RAD cases), chaque voisine ote CROWD_PCT % de degats, jusqu'a CROWD_MAX %.
+pub const CROWD_RAD: f32 = 3.2
+pub const CROWD_FREE: u64 = 2u64
+pub const CROWD_PCT: u64 = 12u64
+pub const CROWD_MAX: u64 = 48u64
+// Garnison : un noye emporte par la mer rapporte DROWN_MULT fois sa prime.
+pub const DROWN_MULT: u64 = 2u64
+
+pub fn sc_range(sc: Scenario, r: f32) -> f32 { if sc.garnison && r > GARNISON_LONG { r * GARNISON_RANGE } else { r } }
 
 // Niveau de basse mer de la maree w.
 pub fn sc_low(sc: Scenario, w: u64) -> f32 { if sc.cycle { strat_low(w) } else { wave_low(w) } }

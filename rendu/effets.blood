@@ -58,11 +58,11 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
     }
     if g.sel >= 0i64 && g.sel.to_u64() < g.towers.len() {
         let t = g.towers[g.sel.to_u64()]
-        let rad = t_reach(t)
+        let rad = t_reach(g, t)
         ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, rad, 2.0, rgba(1.0, 0.95, 0.6, 0.85))
         let (bx, by, bok) = ctx_box(g)
         if bok && t.lvl < UPMAX && t.kind != T_HERSE && g.mx >= bx && g.mx <= bx + CTXW && g.my >= by + 36.0 && g.my <= by + 70.0 {
-            ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, t_reach_at(t.kind, t.lvl + 1u64), 1.6, rgba(0.5, 0.95, 1.0, 0.8))
+            ground_ring(mut g, t.cx.to_f32() + 0.5, t.cy.to_f32() + 0.5, reach_at(g, t.kind, t.lvl + 1u64), 1.6, rgba(0.5, 0.95, 1.0, 0.8))
         }
         cell_quad(mut g, t.cx, t.cy, rgba(1.0, 0.95, 0.6, 0.3))
     }
@@ -72,7 +72,7 @@ fn overlays(mut g: Game, tr: f32, tg: f32, tb: f32) {
             let ok = can_build(g, kind, g.hy * N + g.hx) && g.coins >= price(g, kind) && !(g.ghost_bad && g.ghost == (g.hy * N + g.hx).to_i64())
             let c = if ok { rgba(0.3, 1.0, 0.4, 0.45) } else { rgba(1.0, 0.25, 0.2, 0.45) }
             cell_quad(mut g, g.hx, g.hy, c)
-            ground_ring(mut g, g.hx.to_f32() + 0.5, g.hy.to_f32() + 0.5, t_range(kind), 1.6, if ok { rgba(0.8, 1.0, 0.8, 0.8) } else { rgba(1.0, 0.6, 0.6, 0.6) })
+            ground_ring(mut g, g.hx.to_f32() + 0.5, g.hy.to_f32() + 0.5, k_range(g, kind), 1.6, if ok { rgba(0.8, 1.0, 0.8, 0.8) } else { rgba(1.0, 0.6, 0.6, 0.6) })
         } else if tower_at(g, g.hx, g.hy) >= 0i64 {
             cell_quad(mut g, g.hx, g.hy, rgba(1.0, 1.0, 1.0, 0.25))
         }

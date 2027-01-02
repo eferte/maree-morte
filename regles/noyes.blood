@@ -83,7 +83,7 @@ fn move_zombie(mut g: Game, i: u64, dt: f32) {
         z.state = Z_DROWN
         z.t = 1.8
         g.zombies[i] = z
-        g.coins = g.coins + z_reward(kind)
+        g.coins = g.coins + z_reward(kind) * (if g.sc.garnison { DROWN_MULT } else { 1u64 })
         g.drowned = g.drowned + 1u64
         burst(mut g, z.x, z.y, g.tide + 0.1, 10u64, 0.75, 0.9, 0.95, 0.3)
         return

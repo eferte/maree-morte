@@ -84,6 +84,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     let well_off = v.style(ui.Style { bg: .Some(ui.Color.srgb(24u8, 32u8, 40u8, 1.0)), radius: 6.0 })
     let name = v.style(ui.Style { color: .Some(white), font: ui.Font { size_pt: 16.0 } })
     let name_off = v.style(ui.Style { color: .Some(dim), font: ui.Font { size_pt: 16.0 } })
+    let warn = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 140u8, 110u8, 1.0)), font: ui.Font { size_pt: 13.0 } })
     let small = v.style(ui.Style { color: .Some(ui.Color.srgb(150u8, 168u8, 180u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
     let small_off = v.style(ui.Style { color: .Some(ui.Color.srgb(92u8, 102u8, 110u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
     let title = v.style(ui.Style { color: .Some(ui.Color.srgb(150u8, 168u8, 180u8, 1.0)), font: ui.Font { size_pt: 12.0 } })
@@ -156,19 +157,24 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                         let t = g.towers[g.sel.to_u64()]
                         v.text("n", "${t_name(t.kind)} · niveau ${t.lvl + 1u64}", gold)
                         v.text("s", t_stats(t.kind), small)
+                        if short_range(g, t.kind) { v.text("p", "Portée en Stratégie : ${dixieme(t_reach(g, t))}", small) }
                         if t.lvl > 0u64 { v.text("u", "Améliorée : dégâts +${t.lvl * 40u64} %, portée +${t.lvl * 10u64} %", small) }
                         if t.kind == T_RELIQUAIRE {
-                            v.text("r", "${relic_count(g, t.cx, t.cy, t_reach(t))} arme(s) renforcée(s)", gold)
+                            v.text("r", "${relic_count(g, t.cx, t.cy, t_reach(g, t))} arme(s) renforcée(s)", gold)
                         } else if t_boosted(t.kind) && relic_pct(g, t.cx, t.cy) > 0u64 {
                             v.text("r", "Renfort des reliquaires : +${relic_pct(g, t.cx, t.cy)} %", gold)
                         }
+                        if !t_low(t.kind) && crowd_pct(g, t.cx, t.cy) > 0u64 { v.text("g", "Tours trop serrées : dégâts −${crowd_pct(g, t.cx, t.cy)} %", warn) }
                         v.text("k", "U améliore, X vend, Échap ferme le menu.", small)
                     } else if g.pick >= 0i64 {
                         let k = g.pick.to_u64()
                         v.text("h", t_help(k), lab)
                         v.text("s", t_stats(k), gold)
-                        if g.hov && k == T_RELIQUAIRE {
-                            v.text("r", "Ici : ${relic_count(g, g.hx, g.hy, t_range(k))} arme(s) renforcée(s)", gold)
+                        if short_range(g, k) { v.text("p", "Portée en Stratégie : ${dixieme(k_range(g, k))}", small) }
+                        if g.hov && !t_low(k) && crowd_pct(g, g.hx, g.hy) > 0u64 {
+                            v.text("r", "Ici : tours trop serrées, dégâts −${crowd_pct(g, g.hx, g.hy)} %", warn)
+                        } else if g.hov && k == T_RELIQUAIRE {
+                            v.text("r", "Ici : ${relic_count(g, g.hx, g.hy, k_range(g, k))} arme(s) renforcée(s)", gold)
                         } else if g.hov && t_boosted(k) && relic_pct(g, g.hx, g.hy) > 0u64 {
                             v.text("r", "Ici : renfort des reliquaires +${relic_pct(g, g.hx, g.hy)} %", gold)
                         } else {
@@ -180,6 +186,7 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                             let ht = g.towers[hv.to_u64()]
                             v.text("n", t_name(ht.kind), gold)
                             v.text("h", "${t_stats(ht.kind)}. Cliquez-la pour l'améliorer ou la vendre.", small)
+                            if !t_low(ht.kind) && crowd_pct(g, ht.cx, ht.cy) > 0u64 { v.text("g", "Tours trop serrées : dégâts −${crowd_pct(g, ht.cx, ht.cy)} %", warn) }
                         } else {
                             v.text("n", "Aucune sélection", gold)
                             v.text("h", "Choisissez une arme dans la liste pour la poser. Cliquez une tour posée pour l'améliorer ou la vendre.", small)
@@ -422,4 +429,11 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Right, none, Msg.Pan { dx: -60.0, dy: 0.0 })
     v.key(ui.KeyIn.Up, none, Msg.Pan { dx: 0.0, dy: 60.0 })
     v.key(ui.KeyIn.Down, none, Msg.Pan { dx: 0.0, dy: -60.0 })
+}
+
+// Vrai si l'arme k a sa portee raccourcie par les regles de la partie : le texte de t_stats donne la portee ordinaire.
+pub fn short_range(g: Game, k: u64) -> bool { k_range(g, k) < t_range(k) }
+pub fn dixieme(x: f32) -> str {
+    let d = (x * 10.0 + 0.5).to_u64()
+    if d % 10u64 == 0u64 { "${d / 10u64}" } else { "${d / 10u64},${d % 10u64}" }
 }

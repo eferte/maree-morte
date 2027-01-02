@@ -16,7 +16,7 @@ fn bot_covers(g: Game, k: u64, lvl: u64, c: u64, l: u64, los: bool) -> bool {
     let y = (c / N).to_f32() + 0.5
     let lx = (l % N).to_f32() + 0.5
     let ly = (l / N).to_f32() + 0.5
-    let base = t_reach_at(k, lvl)
+    let base = reach_at(g, k, lvl)
     let area = k == T_SALIERE || k == T_FEU || k == T_CORNE || k == T_RELIQUAIRE
     let rng = if area { base } else { std.f32.max(base * 0.6, base + 0.28 * (g.hc[c] - g.hc[l])) }
     let d2 = (x - lx) * (x - lx) + (y - ly) * (y - ly)
@@ -102,7 +102,7 @@ fn bot2_step(mut g: Game, mut banned: Vec<u64>, b: BotRoutes, act: bool, mut out
     // Cases candidates : constructibles, a moins de 13 cases du trajet, une sur deux.
     let cand: Vec<u64> = []
     for c in 0..(N * N) {
-        if (c % N + c / N) % 2u64 == 0u64 && can_build(g, T_ARBALETE, c) && !banned.contains(c) {
+        if (c % N + c / N) % 2u64 == 0u64 && can_build(g, T_ARBALETE, c) && !banned.contains(c) && !(g.sc.garnison && crowd_n(g, c % N, c / N) >= CROWD_FREE) {
             let x = (c % N).to_f32()
             let y = (c / N).to_f32()
             let near = false

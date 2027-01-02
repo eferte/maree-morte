@@ -4,7 +4,7 @@ namespace zombies
 pub fn mode_name(m: u64) -> str { if m == MODE_STRATEGIE { "Stratégie" } else if m == MODE_MISSION { "Mission" } else { "Survie" } }
 pub fn mode_help(m: u64) -> str {
     if m == MODE_MISSION { return "Quinze missions de dix marées. Chacune impose son terrain et ses conditions." }
-    if m == MODE_STRATEGIE { "Le coefficient change à chaque marée." }
+    if m == MODE_STRATEGIE { "Coefficient variable. Tours serrées affaiblies, longues portées raccourcies, un seul reliquaire par tour, noyade payée double." }
     else { "La mer descend un peu plus bas à chaque marée. Tiens le plus longtemps possible." }
 }
 

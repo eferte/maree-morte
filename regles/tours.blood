@@ -34,7 +34,7 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
     if t_active(t.kind) || t.kind == T_RELIQUAIRE || g.tide - th > 0.3 {
         g.towers[i] = t
         if t.kind == T_CLOCHE && t.cd <= 0.0 && g.tide - th <= 0.3 {
-            let r = t_reach(t)
+            let r = t_reach(g, t)
             let any = false
             for j in 0..g.zombies.len() {
                 let z = g.zombies[j]
@@ -44,14 +44,9 @@ fn tower_tick(mut g: Game, i: u64, dt: f32) {
         }
         return
     }
-    for r in 0..g.towers.len() {
-        let o = g.towers[r]
-        if relic_near(o, t.cx, t.cy) {
-            mult = mult * (RELIC_BOOST + RELIC_BOOST_UP * o.lvl.to_f32())
-        }
-    }
-    mult = std.f32.min(mult, t_mult(g) * t_up(t) * RELIC_CAP)
-    let base = t_reach(t)
+    mult = mult * relic_mult(g, t.cx, t.cy)
+    if !t_low(t.kind) { mult = mult * (100u64 - crowd_pct(g, t.cx, t.cy)).to_f32() / 100.0 }
+    let base = t_reach(g, t)
     if t.kind == T_HERSE {
         for j in 0..g.zombies.len() {
             let z = g.zombies[j]
