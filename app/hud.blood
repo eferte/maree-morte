@@ -19,7 +19,7 @@ pub fn menu_rows(g: Game) -> u64 { if g.mode == MODE_MISSION { (MISSIONS + 2u64)
 pub fn pan_dims(g: Game, p: u64) -> (f32, f32) {
     if p == PAN_MENU {
         let tot = menu_rows(g).to_f32() * menu_rowh(g) - 12.0
-        (std.num.clamp(g.h - 200.0, std.f32.min(menu_rowh(g), tot), tot), tot)
+        (std.num.clamp(g.h - (if mode_help2(g.mode) != "" { 222.0 } else { 200.0 }), std.f32.min(menu_rowh(g), tot), tot), tot)
     } else {
         let tot = KINDS.to_f32() * CARD - 6.0
         (std.num.clamp(g.h - 128.0 - DETAIL, std.f32.min(2.0 * CARD, tot), tot), tot)
@@ -316,7 +316,10 @@ fn draw(g: Game, mut v: ui.View<Msg>) {
                     v.row("modes", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
                         for m in 0..MODES { v.button_styled("m${m}", mode_name(m), if m == g.mode { go } else { btn }, Msg.Mode { m }) }
                     }
-                    v.text("mh", mode_help(g.mode), gold)
+                    v.col("mhc", ui.Box { gap: 2.0, align: .Center }) { mut v =>
+                        v.text("mh", mode_help(g.mode), gold)
+                        if mode_help2(g.mode) != "" { v.text("mh2", mode_help2(g.mode), gold) }
+                    }
                     let (mvue, mtot) = pan_dims(g, PAN_MENU)
                     panneau(mut v, "mbody${g.mode}", PAN_MENU, g.pmenu, ui.Box { w: .Hug, gap: 12.0, align: .Center }, mvue, mtot, 16.0) { mut v =>
                       if g.mode == MODE_MISSION {
